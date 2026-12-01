@@ -10,7 +10,7 @@ from google import genai
 # --- 設定 ---
 JST = timezone(timedelta(hours=9))
 HISTORY_FILE = "history.json"
-MODEL_NAME = "gemini-2.5-flash"  # 必要に応じて変更可
+MODEL_NAME = "gemini-3.8-flash"  # 必要に応じて変更可
 
 # 特定銘柄名を入れず、市況・セクター・マクロを広く拾うRSSクエリ
 RSS_QUERIES = [
