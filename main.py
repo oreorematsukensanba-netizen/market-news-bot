@@ -5,21 +5,119 @@ from urllib.parse import quote
 
 import feedparser
 import requests
+import yfinance as yf
 from google import genai
 
 # --- 設定 ---
 JST = timezone(timedelta(hours=9))
 HISTORY_FILE = "history.json"
-MODEL_NAME = "gemini-3.8-flash"  # 必要に応じて変更可
+MODEL_NAME = "gemini-3.8-flash"
 
-# 特定銘柄名を入れず、市況・セクター・マクロを広く拾うRSSクエリ
+# ① 市場の体温（主要指標）
+MARKET_TICKERS = [
+    ("日経平均", "^N225", ""),
+    ("S&P500", "^GSPC", ""),
+    ("NASDAQ", "^IXIC", ""),
+    ("SOX指数", "^SOX", ""),
+    ("VIX", "^VIX", ""),
+    ("米10年債利回り", "^TNX", "%"),
+    ("ドル円", "JPY=X", "円"),
+]
+
+# ② 米国セクター＆テーマETF（資金ローテーション・新テーマ検知用）
+US_SECTOR_ETFS = [
+    ("テック", "XLK"),
+    ("半導体", "SMH"),
+    ("SaaS・ソフト", "IGV"),
+    ("金融", "XLF"),
+    ("エネルギー", "XLE"),
+    ("資本財", "XLI"),
+    ("ヘルスケア", "XLV"),
+    ("公益", "XLU"),
+    ("防衛・宇宙", "ITA"),
+    ("原子力・ウラン", "URA"),
+    ("電力インフラ", "GRID"),
+    ("バイオ", "XBI"),
+    ("暗号資産関連", "BITQ"),
+    ("中国株", "FXI"),
+    ("小型株(ラッセル2000)", "IWM"),
+]
+
+# ③ 特定銘柄名を入れないゼロベースRSSクエリ
 RSS_QUERIES = [
     ("日本株・市況", "日経平均 OR 東京株式市場 OR 東証 when:1d", "ja", "JP", "JP:ja"),
     ("半導体・ハイテク", "半導体 OR AIインフラ OR ハイテク株 when:1d", "ja", "JP", "JP:ja"),
     ("為替・金利・マクロ", "ドル円 OR 長期金利 OR 日銀 OR FRB when:1d", "ja", "JP", "JP:ja"),
-    ("US Market", "US stock market OR S&P 500 OR Nasdaq OR Treasury yield when:1d", "en-US", "US", "US:en"),
-    ("US Tech & Policy", "semiconductor OR AI stocks OR tariff OR export controls when:1d", "en-US", "US", "US:en"),
+    ("US Market", "US stock market OR S&P 500 OR Nasdaq OR sector rotation when:1d", "en-US", "US", "US:en"),
+    ("US Tech & Theme", "semiconductor OR AI stocks OR nuclear OR defense stocks OR tariff when:1d", "en-US", "US", "US:en"),
 ]
+
+
+def fetch_market_data() -> str:
+    """主要指数・VIX・金利・為替の直近値と前日比を取得する"""
+    lines = []
+    for name, symbol, unit in MARKET_TICKERS:
+        try:
+            hist = yf.Ticker(symbol).history(period="5d")
+            if len(hist) >= 2:
+                latest = float(hist["Close"].iloc[-1])
+                prev = float(hist["Close"].iloc[-2])
+                diff = latest - prev
+                pct = (diff / prev) * 100
+                sign = "+" if diff >= 0 else ""
+                lines.append(
+                    f"- {name}: {latest:,.2f}{unit}（前日比 {sign}{diff:,.2f} / {sign}{pct:.2f}%）"
+                )
+            elif len(hist) == 1:
+                latest = float(hist["Close"].iloc[-1])
+                lines.append(f"- {name}: {latest:,.2f}{unit}")
+            else:
+                lines.append(f"- {name}: データなし")
+        except Exception:
+            lines.append(f"- {name}: 取得エラー")
+    return "\n".join(lines)
+
+
+def fetch_us_sector_flow() -> str:
+    """米国セクター・テーマETFの騰落率と出来高倍率（20日平均比）を取得しランキング化する"""
+    rows = []
+    for name, symbol in US_SECTOR_ETFS:
+        try:
+            hist = yf.Ticker(symbol).history(period="1mo")
+            if len(hist) < 2:
+                continue
+            latest_close = float(hist["Close"].iloc[-1])
+            prev_close = float(hist["Close"].iloc[-2])
+            pct = ((latest_close - prev_close) / prev_close) * 100
+
+            latest_vol = float(hist["Volume"].iloc[-1])
+            avg_vol = float(hist["Volume"].iloc[:-1].tail(20).mean())
+            vol_ratio = (latest_vol / avg_vol) if avg_vol > 0 else 1.0
+
+            rows.append((pct, vol_ratio, name, symbol))
+        except Exception:
+            continue
+
+    if not rows:
+        return "米国セクターデータ取得エラー"
+
+    rows.sort(key=lambda x: x[0], reverse=True)
+    top5 = rows[:5]
+    bottom3 = rows[-3:]
+
+    lines = ["【強かったセクター・テーマ Top5】"]
+    for pct, vr, name, sym in top5:
+        sign = "+" if pct >= 0 else ""
+        hot = " 🔥出来高急増" if vr >= 1.4 else ""
+        lines.append(f"- {name}({sym}): {sign}{pct:.2f}% / 出来高 {vr:.2f}倍{hot}")
+
+    lines.append("\n【弱かったセクター・テーマ Bottom3】")
+    for pct, vr, name, sym in bottom3:
+        sign = "+" if pct >= 0 else ""
+        hot = " ⚠️出来高急増" if vr >= 1.4 else ""
+        lines.append(f"- {name}({sym}): {sign}{pct:.2f}% / 出来高 {vr:.2f}倍{hot}")
+
+    return "\n".join(lines)
 
 
 def fetch_news() -> str:
@@ -39,7 +137,7 @@ def fetch_news() -> str:
             pub = entry.get("published", "")
             lines.append(f"[{category}] {title} ({pub})")
             count += 1
-            if count >= 12:  # 各カテゴリ最大12件
+            if count >= 12:
                 break
 
     return "\n".join(lines)
@@ -56,7 +154,6 @@ def load_history() -> list:
 
 
 def save_history(history: list) -> None:
-    # 直近14回分（約1週間分）だけ保持
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(history[-14:], f, ensure_ascii=False, indent=2)
 
@@ -87,6 +184,9 @@ def main() -> None:
 
     now_jst = datetime.now(JST)
     now_str = now_jst.strftime("%Y-%m-%d %H:%M JST")
+
+    market_data_text = fetch_market_data()
+    sector_flow_text = fetch_us_sector_flow()
     news_text = fetch_news()
 
     if not news_text:
@@ -94,26 +194,35 @@ def main() -> None:
         return
 
     # ==========================================
-    # 処理①：完全ゼロベース抽出（過去ログは見せない）
+    # 処理①：完全ゼロベース抽出（指標＋米国セクター＋ニュース）
     # ==========================================
     prompt_step1 = f"""
 あなたは客観的なマーケットアナリストです。
-以下は直近24時間のニュースヘッドライン一覧です。過去の文脈や特定の銘柄への思い込みを一切排除し、**このリストにある事実だけ**をもとに相場への重要度が高い材料を整理してください。
+以下は直近の「主要マーケット指標」「米国セクター・テーマETFの強弱（出来高倍率つき）」「直近24時間のニュース一覧」です。
+過去の文脈や特定の銘柄への思い込みを一切排除し、**このデータとリストにある事実だけ**をもとに整理してください。
 
 【出力フォーマット】
-### 1. 本日の重要材料トップ5（値動きの主因）
+**■ 1. 本日の重要材料トップ5（値動きの主因）**
 - （材料の事実と、どの市場・セクターに影響したかを簡潔に）
 
-### 2. マクロ・金利・為替・地政学の要点
-- （箇条書きで簡潔に。特段の材料がなければ「特段の新規材料なし」）
+**■ 2. マクロ・金利・為替・ボラティリティの要点**
+- （米10年債・ドル円・VIXの実際の数値とニュースを結びつけて簡潔に）
 
-### 3. ハイテク・半導体セクターのトーン
-- （強気／弱気／中立の別と、その根拠となる事実）
+**■ 3. 米国セクター物色・新テーマ判定**
+- 強かった／弱かったセクターの主因・思惑
+- 出来高倍率も踏まえ「一時的な反発・調整」か「次のテーマ（資金ローテーション初動）」かの見立て
+- 今日の日本株セクターへの波及ポイント
 
 【厳守ルール】
-・推測や一般論、煽り表現は禁止。事実と因果関係のみ書く。
+・推測や一般論、煽り表現は禁止。データと事実の因果関係のみ書く。
 ・重複ニュースは統合する。
-・全体で900文字以内に収める。
+・全体で1100文字以内に収める。
+
+--- 主要マーケット指標 ---
+{market_data_text}
+
+--- 米国セクター・テーマETF（騰落率・20日平均比出来高） ---
+{sector_flow_text}
 
 --- ヘッドライン一覧 ---
 {news_text}
@@ -125,7 +234,7 @@ def main() -> None:
     # 処理②：文脈・変化の判定（過去ログと突き合わせ）
     # ==========================================
     history = load_history()
-    recent_logs = history[-5:]  # 直近5回分を参照
+    recent_logs = history[-5:]
 
     if recent_logs:
         past_text = "\n\n".join(
@@ -133,12 +242,12 @@ def main() -> None:
         )
         prompt_step2 = f"""
 あなたは相場のリスク管理担当です。
-「今回のゼロベース要約」と「過去数回分のログ」を比較し、**昨日までとの変化・続報・巻き戻し要因**だけを抽出してください。
+「今回のゼロベース要約＋主要指標＋米国セクター強弱」と「過去数回分のログ」を比較し、**昨日までとの変化・続報・巻き戻し要因**だけを抽出してください。
 
 【確認してほしい観点】
 1. 昨日まで悪材料（または好材料）だった話に、トーンの変化・修正・続報はあるか？
-2. 数日連続で出てきている支配的なテーマ（相場の軸）は何か？
-3. 市場の織り込みが逆回転しそうな兆候はあるか？
+2. VIX・金利・為替など市場の体温に転換点となる変化はあるか？
+3. 米国で連日資金が入っている（または抜けている）セクター・テーマの継続性はどうか？
 
 【厳守ルール】
 ・変化がない項目は無理に書かず「大きな文脈変化なし」と明記する。
@@ -146,6 +255,12 @@ def main() -> None:
 
 === 過去のログ ===
 {past_text}
+
+=== 今回の主要指標 ===
+{market_data_text}
+
+=== 今回の米国セクター強弱 ===
+{sector_flow_text}
 
 === 今回の要約（{now_str}） ===
 {zero_base_summary}
@@ -156,11 +271,23 @@ def main() -> None:
         context_diff = "（初回実行のため過去ログなし。次回から文脈・変化の比較を開始します）"
 
     # ログ保存
-    history.append({"timestamp": now_str, "summary": zero_base_summary})
+    history.append(
+        {
+            "timestamp": now_str,
+            "market_data": market_data_text,
+            "sector_flow": sector_flow_text,
+            "summary": zero_base_summary,
+        }
+    )
     save_history(history)
 
-    # Discord送信（2通に分けて見やすくする）
-    msg1 = f"📊 **【市況ゼロベース抽出】{now_str}**\n\n{zero_base_summary}"
+    # Discord送信
+    msg1 = (
+        f"📊 **【市況ゼロベース抽出】{now_str}**\n\n"
+        f"**■ 主要指標スナップショット**\n{market_data_text}\n\n"
+        f"**■ 米国セクター・テーマ強弱**\n{sector_flow_text}\n\n"
+        f"{zero_base_summary}"
+    )
     msg2 = f"🔄 **【文脈・変化チェック】{now_str}**\n\n{context_diff}"
 
     send_discord(webhook_url, msg1)
