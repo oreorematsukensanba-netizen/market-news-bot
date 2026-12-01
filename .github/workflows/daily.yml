@@ -21,7 +21,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install feedparser requests google-genai
+        run: pip install feedparser requests google-genai yfinance
 
       - name: Run market news bot
         env:
