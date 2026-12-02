@@ -70,7 +70,6 @@ def generate_with_retry(client: genai.Client, prompt: str, max_retries: int = 3)
                 return res.text.strip()
             except Exception as e:
                 last_err = e
-                # 404（モデル非対応）なら待たずに次のモデルへ
                 if "404" in str(e) or "NOT_FOUND" in str(e):
                     print(f"[{model_name}] Not found, trying next model...")
                     break
@@ -296,4 +295,45 @@ def main() -> None:
 """
             context_diff = generate_with_retry(client, prompt_step2)
         else:
-            context_diff = "（初回実行のため過去ログなし。次回から文脈・変化の
+            context_diff = (
+                "（初回実行のため過去ログなし。"
+                "次回から文脈・変化の比較を開始します）"
+            )
+
+        # ログ保存
+        history.append(
+            {
+                "timestamp": now_str,
+                "market_data": market_data_text,
+                "sector_flow": sector_flow_text,
+                "summary": zero_base_summary,
+            }
+        )
+        save_history(history)
+
+        # Discord送信
+        msg1 = (
+            f"📊 **【市況ゼロベース抽出】{now_str}**\n\n"
+            f"**■ 主要指標スナップショット**\n{market_data_text}\n\n"
+            f"**■ 米国セクター・テーマ強弱**\n{sector_flow_text}\n\n"
+            f"{zero_base_summary}"
+        )
+        msg2 = f"🔄 **【文脈・変化チェック】{now_str}**\n\n{context_diff}"
+
+        send_discord(webhook_url, msg1)
+        send_discord(webhook_url, msg2)
+
+    except Exception as e:
+        send_discord(
+            webhook_url,
+            f"⚠️ **【AI要約のみ失敗・数値速報】{now_str}**\n"
+            f"Google側混雑のためAI要約をスキップしました。\n\n"
+            f"**■ 主要指標スナップショット**\n{market_data_text}\n\n"
+            f"**■ 米国セクター・テーマ強弱**\n{sector_flow_text}\n\n"
+            f"エラー詳細: `{str(e)[:200]}`",
+        )
+        raise
+
+
+if __name__ == "__main__":
+    main()
