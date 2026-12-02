@@ -2,7 +2,7 @@ name: Daily Market News Bot
 
 on:
   schedule:
-    # 平日 朝 08:15 JST（UTC 日〜木 23:15）
+    # 平日 朝 07:45 JST（UTC 日〜木 23:15）
     - cron: '15 23 * * 0-4'
     # 平日 夕方 16:15 JST（UTC 月〜金 07:15）
     - cron: '15 7 * * 1-5'
@@ -35,9 +35,9 @@ jobs:
         run: |
           python main.py
 
-      - name: Commit history and hypotheses logs
+      - name: Commit logs, scenario, and playbooks
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add history.json hypotheses.json
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update market logs and hypotheses" && git push)
+          for f in history.json hypotheses.json macro_scenario.json playbooks.json; do [ -f "$f" ] && git add "$f"; done
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update market logs, scenario, and playbooks" && git push)
