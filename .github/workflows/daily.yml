@@ -2,15 +2,19 @@ name: Daily Market News Bot
 
 on:
   schedule:
-    # 日本時間 平日 7:30（UTC 日〜木 22:30）
-    - cron: '30 22 * * 0-4'
-    # 日本時間 平日 16:00（UTC 月〜金 07:00）
-    - cron: '0 7 * * 1-5'
-  workflow_dispatch: # 手動テスト実行用ボタンを有効化
+    # 平日 朝 08:15 JST（UTC 日〜木 23:15）
+    - cron: '15 23 * * 0-4'
+    # 平日 夕方 16:15 JST（UTC 月〜金 07:15）
+    - cron: '15 7 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   run-bot:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,18 +25,19 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install feedparser requests google-genai yfinance
+        run: |
+          pip install -r requirements.txt
 
       - name: Run market news bot
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: python main.py
+        run: |
+          python main.py
 
       - name: Commit history log
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
           git add history.json
-          git diff --staged --quiet || git commit -m "Update market news history"
-          git push
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update history.json" && git push)
