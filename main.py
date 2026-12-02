@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import time
 from datetime import datetime, timedelta, timezone
@@ -51,13 +52,30 @@ US_SECTOR_ETFS = [
     ("小型株(ラッセル2000)", "IWM"),
 ]
 
-# ③ 特定銘柄名を入れないゼロベースRSSクエリ
+# ③ キーワードなしの網羅枠（新テーマ取りこぼし防止）
+TOPIC_RSS_FEEDS = [
+    (
+        "ビジネス総合(網羅)",
+        "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=ja&gl=JP&ceid=JP:ja",
+        15,
+    ),
+]
+
+# ④ ゼロベース検索RSSクエリ（市況＋新聞・国策アクション語＋米国）
 RSS_QUERIES = [
-    ("日本株・市況", "日経平均 OR 東京株式市場 OR 東証 when:1d", "ja", "JP", "JP:ja"),
-    ("半導体・ハイテク", "半導体 OR AIインフラ OR ハイテク株 when:1d", "ja", "JP", "JP:ja"),
-    ("為替・金利・マクロ", "ドル円 OR 長期金利 OR 日銀 OR FRB when:1d", "ja", "JP", "JP:ja"),
-    ("US Market", "US stock market OR S&P 500 OR Nasdaq OR sector rotation when:1d", "en-US", "US", "US:en"),
-    ("US Tech & Theme", "semiconductor OR AI stocks OR nuclear OR defense stocks OR tariff when:1d", "en-US", "US", "US:en"),
+    ("日本株・市況", "日経平均 OR 東京株式市場 OR 東証 when:1d", "ja", "JP", "JP:ja", 10),
+    (
+        "新聞・国策スクープ",
+        "(site:nikkei.com OR site:yomiuri.co.jp OR site:jp.reuters.com) (政府 OR 経産省 OR 投資 OR 規制 OR 増産 OR 倍増 OR 提携 OR 上方修正) when:1d",
+        "ja",
+        "JP",
+        "JP:ja",
+        12,
+    ),
+    ("半導体・ハイテク", "半導体 OR AIインフラ OR データセンター OR 電力インフラ when:1d", "ja", "JP", "JP:ja", 10),
+    ("為替・金利・マクロ", "ドル円 OR 長期金利 OR 日銀 OR FRB when:1d", "ja", "JP", "JP:ja", 10),
+    ("US Market", "US stock market OR S&P 500 OR Nasdaq OR sector rotation when:1d", "en-US", "US", "US:en", 10),
+    ("US Tech & Theme", "semiconductor OR AI stocks OR nuclear OR defense stocks OR tariff when:1d", "en-US", "US", "US:en", 10),
 ]
 
 
@@ -87,7 +105,7 @@ def fetch_market_data() -> str:
     lines = []
     for name, symbol, unit in MARKET_TICKERS:
         try:
-            hist = yf.Ticker(symbol).history(period="5d")
+            hist = yf.Ticker(symbol).history(period="5d").dropna(subset=["Close"])
             if len(hist) >= 2:
                 latest = float(hist["Close"].iloc[-1])
                 prev = float(hist["Close"].iloc[-2])
@@ -112,16 +130,22 @@ def fetch_us_sector_flow() -> str:
     rows = []
     for name, symbol in US_SECTOR_ETFS:
         try:
-            hist = yf.Ticker(symbol).history(period="1mo")
+            hist = yf.Ticker(symbol).history(period="1mo").dropna(subset=["Close"])
             if len(hist) < 2:
                 continue
             latest_close = float(hist["Close"].iloc[-1])
             prev_close = float(hist["Close"].iloc[-2])
+            if prev_close == 0 or math.isnan(latest_close) or math.isnan(prev_close):
+                continue
             pct = ((latest_close - prev_close) / prev_close) * 100
 
-            latest_vol = float(hist["Volume"].iloc[-1])
-            avg_vol = float(hist["Volume"].iloc[:-1].tail(20).mean())
-            vol_ratio = (latest_vol / avg_vol) if avg_vol > 0 else 1.0
+            vol_series = hist["Volume"].dropna()
+            if len(vol_series) >= 2:
+                latest_vol = float(vol_series.iloc[-1])
+                avg_vol = float(vol_series.iloc[:-1].tail(20).mean())
+                vol_ratio = (latest_vol / avg_vol) if avg_vol > 0 else 1.0
+            else:
+                vol_ratio = 1.0
 
             rows.append((pct, vol_ratio, name, symbol))
         except Exception:
@@ -150,11 +174,27 @@ def fetch_us_sector_flow() -> str:
 
 
 def fetch_news() -> str:
-    """Google News RSSから直近24時間のヘッドラインを収集する"""
+    """キーワードなし総合枠＋検索RSSから直近ヘッドラインを収集する"""
     lines = []
     seen = set()
 
-    for category, query, hl, gl, ceid in RSS_QUERIES:
+    # 1. キーワードなしの網羅枠
+    for category, url, limit in TOPIC_RSS_FEEDS:
+        feed = feedparser.parse(url)
+        count = 0
+        for entry in feed.entries:
+            title = entry.get("title", "").strip()
+            if not title or title in seen:
+                continue
+            seen.add(title)
+            pub = entry.get("published", "")
+            lines.append(f"[{category}] {title} ({pub})")
+            count += 1
+            if count >= limit:
+                break
+
+    # 2. 検索クエリ枠（市況・国策スクープ・米国）
+    for category, query, hl, gl, ceid, limit in RSS_QUERIES:
         url = f"https://news.google.com/rss/search?q={quote(query)}&hl={hl}&gl={gl}&ceid={ceid}"
         feed = feedparser.parse(url)
         count = 0
@@ -166,7 +206,7 @@ def fetch_news() -> str:
             pub = entry.get("published", "")
             lines.append(f"[{category}] {title} ({pub})")
             count += 1
-            if count >= 12:
+            if count >= limit:
                 break
 
     return "\n".join(lines)
@@ -228,12 +268,12 @@ def main() -> None:
         # ==========================================
         prompt_step1 = f"""
 あなたは客観的なマーケットアナリストです。
-以下は直近の「主要マーケット指標」「米国セクター・テーマETFの強弱（出来高倍率つき）」「直近24時間のニュース一覧」です。
-過去の文脈や特定の銘柄への思い込みを一切排除し、**このデータとリストにある事実だけ**をもとに整理してください。
+以下は直近の「主要マーケット指標」「米国セクター・テーマETFの強弱（出来高倍率つき）」「直近24時間のニュース一覧（ビジネス総合・新聞国策スクープ・米国市況）」です。
+過去の文脈や特定の銘柄への思い込みを一切排除し、**このデータとリストにある事実だけ**をもとに、相場や個別株が動く重要材料を厳選して整理してください。
 
 【出力フォーマット】
-**■ 1. 本日の重要材料トップ5（値動きの主因）**
-- （材料の事実と、どの市場・セクターに影響したかを簡潔に）
+**■ 1. 本日の重要材料トップ5（値動きの主因・国策スクープ含む）**
+- （材料の事実と、どの市場・セクター・関連業界に影響するかを簡潔に）
 
 **■ 2. マクロ・金利・為替・ボラティリティの要点**
 - （米10年債・ドル円・VIXの実際の数値とニュースを結びつけて簡潔に）
@@ -244,6 +284,7 @@ def main() -> None:
 - 今日の日本株セクターへの波及ポイント
 
 【厳守ルール】
+・株価に関係ない一般ニュースや雑音は無視する。
 ・推測や一般論、煽り表現は禁止。データと事実の因果関係のみ書く。
 ・重複ニュースは統合する。
 ・全体で1100文字以内に収める。
@@ -276,7 +317,7 @@ def main() -> None:
 【確認してほしい観点】
 1. 昨日まで悪材料（または好材料）だった話に、トーンの変化・修正・続報はあるか？
 2. VIX・金利・為替など市場の体温に転換点となる変化はあるか？
-3. 米国で連日資金が入っている（または抜けている）セクター・テーマの継続性はどうか？
+3. 米国や日本の国策で連日資金が入っている（または抜けている）セクター・テーマの継続性はどうか？
 
 【厳守ルール】
 ・変化がない項目は無理に書かず「大きな文脈変化なし」と明記する。
