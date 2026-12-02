@@ -13,11 +13,12 @@ from google import genai
 JST = timezone(timedelta(hours=9))
 HISTORY_FILE = "history.json"
 
-# 優先順に試すモデル一覧（混雑時は自動で次へフォールバック）
+# 優先順に試すモデル一覧（混雑時は自動で安定版へフォールバック）
 MODEL_CANDIDATES = [
     "gemini-3.8-flash",
-    "gemini-3.8-flash-lite",
-    "gemini-3.8-pro",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
 ]
 
 # ① 市場の体温（主要指標）
