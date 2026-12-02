@@ -14,14 +14,6 @@ from google import genai
 JST = timezone(timedelta(hours=9))
 HISTORY_FILE = "history.json"
 
-# 優先順に試すモデル一覧（混雑時は自動で安定版へフォールバック）
-MODEL_CANDIDATES = [
-    "gemini-3.8-flash",
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash",
-]
-
 # ① 市場の体温（主要指標）
 MARKET_TICKERS = [
     ("日経平均", "^N225", ""),
@@ -79,17 +71,55 @@ RSS_QUERIES = [
 ]
 
 
-def generate_with_retry(client: genai.Client, prompt: str, max_retries: int = 3) -> str:
-    """モデルを切り替えつつ503混雑エラー時に自動リトライする"""
+def get_available_models(client: genai.Client) -> list[str]:
+    """APIから現在利用可能なGeminiテキストモデル一覧を自動取得する"""
+    candidates = ["gemini-3.8-flash"]
+    try:
+        for m in client.models.list():
+            name = (m.name or "").replace("models/", "")
+            actions = m.supported_actions or []
+            if "generateContent" not in actions:
+                continue
+            if not name.startswith("gemini-"):
+                continue
+            # 画像・音声・埋め込み専用モデルを除外
+            if any(x in name for x in ("image", "tts", "audio", "embedding", "robotics", "computer-use")):
+                continue
+            if name not in candidates:
+                candidates.append(name)
+    except Exception as e:
+        print(f"Model list fetch failed: {e}")
+
+    # flash/lite系を優先しつつ最大6モデルまで試す
+    def sort_key(n: str) -> tuple:
+        if n == "gemini-3.8-flash":
+            return (0, n)
+        if "flash-lite" in n or "lite" in n:
+            return (1, n)
+        if "flash" in n:
+            return (2, n)
+        return (3, n)
+
+    sorted_models = sorted(candidates, key=sort_key)
+    print(f"Available model candidates: {sorted_models[:6]}")
+    return sorted_models[:6]
+
+
+def generate_with_retry(
+    client: genai.Client, prompt: str, model_candidates: list[str], max_retries: int = 2
+) -> str:
+    """利用可能なモデルを順に試しつつ503混雑エラー時に自動リトライする"""
     last_err = None
-    for model_name in MODEL_CANDIDATES:
+    for model_name in model_candidates:
         for attempt in range(1, max_retries + 1):
             try:
                 res = client.models.generate_content(model=model_name, contents=prompt)
+                print(f"Success with model: {model_name}")
                 return res.text.strip()
             except Exception as e:
                 last_err = e
-                if "404" in str(e) or "NOT_FOUND" in str(e):
+                err_str = str(e)
+                if "404" in err_str or "NOT_FOUND" in err_str:
                     print(f"[{model_name}] Not found, trying next model...")
                     break
                 wait_sec = 10 * attempt
@@ -262,6 +292,8 @@ def main() -> None:
         send_discord(webhook_url, f"【{now_str}】ニュースを取得できませんでした。")
         return
 
+    model_candidates = get_available_models(client)
+
     try:
         # ==========================================
         # 処理①：完全ゼロベース抽出（指標＋米国セクター＋ニュース）
@@ -298,7 +330,7 @@ def main() -> None:
 --- ヘッドライン一覧 ---
 {news_text}
 """
-        zero_base_summary = generate_with_retry(client, prompt_step1)
+        zero_base_summary = generate_with_retry(client, prompt_step1, model_candidates)
 
         # ==========================================
         # 処理②：文脈・変化の判定（過去ログと突き合わせ）
@@ -335,7 +367,7 @@ def main() -> None:
 === 今回の要約（{now_str}） ===
 {zero_base_summary}
 """
-            context_diff = generate_with_retry(client, prompt_step2)
+            context_diff = generate_with_retry(client, prompt_step2, model_candidates)
         else:
             context_diff = (
                 "（初回実行のため過去ログなし。"
