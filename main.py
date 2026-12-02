@@ -12,7 +12,13 @@ from google import genai
 # --- 設定 ---
 JST = timezone(timedelta(hours=9))
 HISTORY_FILE = "history.json"
-MODEL_NAME = "gemini-3.8-flash"
+
+# 優先順に試すモデル一覧（混雑時は自動で次へフォールバック）
+MODEL_CANDIDATES = [
+    "gemini-3.8-flash",
+    "gemini-3.8-flash-lite",
+    "gemini-3.8-pro",
+]
 
 # ① 市場の体温（主要指標）
 MARKET_TICKERS = [
@@ -54,19 +60,26 @@ RSS_QUERIES = [
 ]
 
 
-def generate_with_retry(client: genai.Client, prompt: str, max_retries: int = 5) -> str:
-    """503混雑エラー時に間隔を空けて最大5回まで自動リトライする"""
-    for attempt in range(1, max_retries + 1):
-        try:
-            res = client.models.generate_content(model=MODEL_NAME, contents=prompt)
-            return res.text.strip()
-        except Exception as e:
-            if attempt == max_retries:
-                raise
-            wait_sec = 15 * attempt
-            print(f"[Attempt {attempt}/{max_retries}] Gemini API error: {e}. Retrying in {wait_sec}s...")
-            time.sleep(wait_sec)
-    raise RuntimeError("Gemini API failed after maximum retries.")
+def generate_with_retry(client: genai.Client, prompt: str, max_retries: int = 3) -> str:
+    """モデルを切り替えつつ503混雑エラー時に自動リトライする"""
+    last_err = None
+    for model_name in MODEL_CANDIDATES:
+        for attempt in range(1, max_retries + 1):
+            try:
+                res = client.models.generate_content(model=model_name, contents=prompt)
+                return res.text.strip()
+            except Exception as e:
+                last_err = e
+                # 404（モデル非対応）なら待たずに次のモデルへ
+                if "404" in str(e) or "NOT_FOUND" in str(e):
+                    print(f"[{model_name}] Not found, trying next model...")
+                    break
+                wait_sec = 10 * attempt
+                print(
+                    f"[{model_name} Attempt {attempt}/{max_retries}] Error: {e}. Retrying in {wait_sec}s..."
+                )
+                time.sleep(wait_sec)
+    raise last_err
 
 
 def fetch_market_data() -> str:
@@ -283,38 +296,4 @@ def main() -> None:
 """
             context_diff = generate_with_retry(client, prompt_step2)
         else:
-            context_diff = "（初回実行のため過去ログなし。次回から文脈・変化の比較を開始します）"
-
-        # ログ保存
-        history.append(
-            {
-                "timestamp": now_str,
-                "market_data": market_data_text,
-                "sector_flow": sector_flow_text,
-                "summary": zero_base_summary,
-            }
-        )
-        save_history(history)
-
-        # Discord送信
-        msg1 = (
-            f"📊 **【市況ゼロベース抽出】{now_str}**\n\n"
-            f"**■ 主要指標スナップショット**\n{market_data_text}\n\n"
-            f"**■ 米国セクター・テーマ強弱**\n{sector_flow_text}\n\n"
-            f"{zero_base_summary}"
-        )
-        msg2 = f"🔄 **【文脈・変化チェック】{now_str}**\n\n{context_diff}"
-
-        send_discord(webhook_url, msg1)
-        send_discord(webhook_url, msg2)
-
-    except Exception as e:
-        send_discord(
-            webhook_url,
-            f"⚠️ **【実行エラー】{now_str}**\nリトライ上限に達しました（Google側の混雑など）。\n`{str(e)[:300]}`",
-        )
-        raise
-
-
-if __name__ == "__main__":
-    main()
+            context_diff = "（初回実行のため過去ログなし。次回から文脈・変化の
