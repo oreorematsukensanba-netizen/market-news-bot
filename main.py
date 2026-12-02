@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
@@ -51,6 +52,21 @@ RSS_QUERIES = [
     ("US Market", "US stock market OR S&P 500 OR Nasdaq OR sector rotation when:1d", "en-US", "US", "US:en"),
     ("US Tech & Theme", "semiconductor OR AI stocks OR nuclear OR defense stocks OR tariff when:1d", "en-US", "US", "US:en"),
 ]
+
+
+def generate_with_retry(client: genai.Client, prompt: str, max_retries: int = 5) -> str:
+    """503混雑エラー時に間隔を空けて最大5回まで自動リトライする"""
+    for attempt in range(1, max_retries + 1):
+        try:
+            res = client.models.generate_content(model=MODEL_NAME, contents=prompt)
+            return res.text.strip()
+        except Exception as e:
+            if attempt == max_retries:
+                raise
+            wait_sec = 15 * attempt
+            print(f"[Attempt {attempt}/{max_retries}] Gemini API error: {e}. Retrying in {wait_sec}s...")
+            time.sleep(wait_sec)
+    raise RuntimeError("Gemini API failed after maximum retries.")
 
 
 def fetch_market_data() -> str:
@@ -193,10 +209,11 @@ def main() -> None:
         send_discord(webhook_url, f"【{now_str}】ニュースを取得できませんでした。")
         return
 
-    # ==========================================
-    # 処理①：完全ゼロベース抽出（指標＋米国セクター＋ニュース）
-    # ==========================================
-    prompt_step1 = f"""
+    try:
+        # ==========================================
+        # 処理①：完全ゼロベース抽出（指標＋米国セクター＋ニュース）
+        # ==========================================
+        prompt_step1 = f"""
 あなたは客観的なマーケットアナリストです。
 以下は直近の「主要マーケット指標」「米国セクター・テーマETFの強弱（出来高倍率つき）」「直近24時間のニュース一覧」です。
 過去の文脈や特定の銘柄への思い込みを一切排除し、**このデータとリストにある事実だけ**をもとに整理してください。
@@ -227,20 +244,19 @@ def main() -> None:
 --- ヘッドライン一覧 ---
 {news_text}
 """
-    res1 = client.models.generate_content(model=MODEL_NAME, contents=prompt_step1)
-    zero_base_summary = res1.text.strip()
+        zero_base_summary = generate_with_retry(client, prompt_step1)
 
-    # ==========================================
-    # 処理②：文脈・変化の判定（過去ログと突き合わせ）
-    # ==========================================
-    history = load_history()
-    recent_logs = history[-5:]
+        # ==========================================
+        # 処理②：文脈・変化の判定（過去ログと突き合わせ）
+        # ==========================================
+        history = load_history()
+        recent_logs = history[-5:]
 
-    if recent_logs:
-        past_text = "\n\n".join(
-            [f"--- {item['timestamp']} ---\n{item['summary']}" for item in recent_logs]
-        )
-        prompt_step2 = f"""
+        if recent_logs:
+            past_text = "\n\n".join(
+                [f"--- {item['timestamp']} ---\n{item['summary']}" for item in recent_logs]
+            )
+            prompt_step2 = f"""
 あなたは相場のリスク管理担当です。
 「今回のゼロベース要約＋主要指標＋米国セクター強弱」と「過去数回分のログ」を比較し、**昨日までとの変化・続報・巻き戻し要因**だけを抽出してください。
 
@@ -265,33 +281,39 @@ def main() -> None:
 === 今回の要約（{now_str}） ===
 {zero_base_summary}
 """
-        res2 = client.models.generate_content(model=MODEL_NAME, contents=prompt_step2)
-        context_diff = res2.text.strip()
-    else:
-        context_diff = "（初回実行のため過去ログなし。次回から文脈・変化の比較を開始します）"
+            context_diff = generate_with_retry(client, prompt_step2)
+        else:
+            context_diff = "（初回実行のため過去ログなし。次回から文脈・変化の比較を開始します）"
 
-    # ログ保存
-    history.append(
-        {
-            "timestamp": now_str,
-            "market_data": market_data_text,
-            "sector_flow": sector_flow_text,
-            "summary": zero_base_summary,
-        }
-    )
-    save_history(history)
+        # ログ保存
+        history.append(
+            {
+                "timestamp": now_str,
+                "market_data": market_data_text,
+                "sector_flow": sector_flow_text,
+                "summary": zero_base_summary,
+            }
+        )
+        save_history(history)
 
-    # Discord送信
-    msg1 = (
-        f"📊 **【市況ゼロベース抽出】{now_str}**\n\n"
-        f"**■ 主要指標スナップショット**\n{market_data_text}\n\n"
-        f"**■ 米国セクター・テーマ強弱**\n{sector_flow_text}\n\n"
-        f"{zero_base_summary}"
-    )
-    msg2 = f"🔄 **【文脈・変化チェック】{now_str}**\n\n{context_diff}"
+        # Discord送信
+        msg1 = (
+            f"📊 **【市況ゼロベース抽出】{now_str}**\n\n"
+            f"**■ 主要指標スナップショット**\n{market_data_text}\n\n"
+            f"**■ 米国セクター・テーマ強弱**\n{sector_flow_text}\n\n"
+            f"{zero_base_summary}"
+        )
+        msg2 = f"🔄 **【文脈・変化チェック】{now_str}**\n\n{context_diff}"
 
-    send_discord(webhook_url, msg1)
-    send_discord(webhook_url, msg2)
+        send_discord(webhook_url, msg1)
+        send_discord(webhook_url, msg2)
+
+    except Exception as e:
+        send_discord(
+            webhook_url,
+            f"⚠️ **【実行エラー】{now_str}**\nリトライ上限に達しました（Google側の混雑など）。\n`{str(e)[:300]}`",
+        )
+        raise
 
 
 if __name__ == "__main__":
