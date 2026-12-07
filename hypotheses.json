@@ -15,5 +15,11 @@
     "macro_version": 6,
     "sentiment_score": -68,
     "hypotheses": "**💡 仮説1：【Hollow-Gap Reversal Index】（デイ）**\n- **狙う歪み**：指数が大幅GU（外圧好感）する裏で、構成銘柄の上昇寄与率が伴わない「買われすぎのハリボテ寄り天」を捕捉。\n- **Python計算式イメージ**：`gap = (Open - Close.shift(1)) / Close.shift(1)`、`breadth = (Tickers_Open > Prev_Close).mean()`。`score = gap / (breadth + 1e-4)`\n- **エントリー＆撤退**：scoreが上位5%タイルかつ寄り後5分足が陰線転換で先物ショート。寄り高値抜けで即撤退、前日終値で利確。\n\n**💡 仮説2：【Breadth Erosion Spread】（スイング）**\n- **狙う歪み**：指数価格がMA高値圏にある一方、業種ブレッドス（短期5MA上率）が崩落する「実需不在の内部瓦解」を突く。\n- **Python計算式イメージ**：`price_pos = (Close - MA25) / MA25`、`breadth_gap = Sector_Above_5MA - Sector_Above_25MA`。`BES = price_pos - breadth_gap`\n- **エントリー＆撤退**：BESが過去90日の+2σ突破で値がさハイテク空売り＆防衛実需ロング。BESが中央値回帰で利確、業種5MA上率40%復帰で全撤退。"
+  },
+  {
+    "timestamp": "2026-12-07 17:51 JST",
+    "macro_version": 8,
+    "sentiment_score": -30,
+    "hypotheses": "クオンツリサーチャーとして、現在の「指数支えの底固め」と「セクター分散の歪み」を突く2つの指標を提案します。\n\n**💡 仮説1：【TOPIX-Gap Convergence】（デイトレ）**\n- **狙う歪み**：指数全体の寄り付き乖離と、TOPIX構成銘柄の出来高加重平均乖離のズレ。パニック売り後の「実需買い戻し」の初動を捕捉。\n- **Python計算式イメージ**：`abs(N225_Gap - TOPIX_VWAP_Gap).rolling(15).mean()`\n- **エントリー＆撤退**：乖離がピークから急収束する初動で買付、5分足のVWAPを割り込んだら即撤退。\n\n**💡 仮説2：【Defensive-Alpha Rotation】（スイング）**\n- **狙う歪み**：ハイテク（SMH関連）とディフェンシブ（医薬品・電力・インフラ）の相対ボラティリティの逆転現象。セクター間の資金循環の遅効性を検知。\n- **Python計算式イメージ**：`(Defensive_Index / HighTech_Index).pct_change(5)`\n- **エントリー＆撤退**：モメンタムが閾値を突破し強気転換した際にエントリー、RSIが70を超え回転率が鈍化したら撤退。"
   }
 ]
