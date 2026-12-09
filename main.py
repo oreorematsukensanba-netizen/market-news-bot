@@ -18,6 +18,7 @@ HISTORY_FILE = "history.json"
 HYPOTHESES_FILE = "hypotheses.json"
 MACRO_FILE = "macro_scenario.json"
 PLAYBOOKS_FILE = "playbooks.json"
+DRY_RUN = os.environ.get("DRY_RUN", "0").strip().lower() in ("1", "true", "yes")
 
 # ① 主要マーケット指標
 MARKET_TICKERS = [
@@ -209,6 +210,50 @@ def get_calendar_flags(now_jst: datetime) -> tuple[str, bool]:
         )
         return msg, True
     return "通常週（SQ特殊需給なし）", False
+
+
+def build_data_freshness(
+    data_map: dict[str, pd.DataFrame], now_jst: datetime
+) -> tuple[str, list[str]]:
+    """取得データの最終営業日と鮮度警告（日本株の巻き戻り・米ザラ場途中）を判定"""
+    def _last_date(sym: str):
+        df = data_map.get(sym)
+        if df is None or df.empty:
+            return None
+        return pd.Timestamp(df.index[-1]).date()
+
+    n225_dt = _last_date("^N225")
+    etf_dt = _last_date("1321.T")
+    us_dt = _last_date("^GSPC")
+
+    wd = now_jst.weekday()  # 月=0..日=6
+    if wd < 5 and now_jst.hour >= 16:
+        expected_jp = now_jst.date()
+    elif wd == 0:
+        expected_jp = now_jst.date() - timedelta(days=3)
+    elif wd == 6:
+        expected_jp = now_jst.date() - timedelta(days=2)
+    else:
+        expected_jp = now_jst.date() - timedelta(days=1)
+
+    warnings: list[str] = []
+    if n225_dt is not None and n225_dt < expected_jp:
+        warnings.append(
+            f"⚠️ **日本株データ日付ズレ検知**（`^N225` 最終日 `{n225_dt}` / 想定 `{expected_jp}`：yfinance遅延または休場の可能性）"
+        )
+    if n225_dt is not None and etf_dt is not None and n225_dt != etf_dt:
+        warnings.append(
+            f"⚠️ **指数とETFの日付不一致**（`^N225`: `{n225_dt}` / `1321.T`: `{etf_dt}`）"
+        )
+    if (wd < 5 and now_jst.hour >= 22) or (1 <= wd <= 5 and now_jst.hour < 6):
+        warnings.append(
+            "⚠️ **米国市場ザラ場中の取得**（米国指数・セクターETFの終値および出来高は未確定の途中値）"
+        )
+
+    base = f"• 取得最終日: 日本株(`^N225`) `{n225_dt}` / 日本ETF(`1321.T`) `{etf_dt}` / 米国株(`^GSPC`) `{us_dt}`"
+    if warnings:
+        return base + "\n" + "\n".join(warnings), warnings
+    return base + "（鮮度OK）", warnings
 
 
 def fetch_all_ohlcv_batch() -> dict[str, pd.DataFrame]:
@@ -575,9 +620,16 @@ def build_hard_guardrails(
                 )
 
     if is_sq_week:
+        sq_header = calendar_flag_text.splitlines()[0]
         rules.append(
-            f"📅 **【SQ需給歪み注意】** {calendar_flag_text} "
+            f"📅 **【SQ需給歪み注意】** {sq_header} "
             "（デイトレは9:00〜10:30限定・後場の新規エントリー原則禁止）"
+        )
+
+    if "データ鮮度に警告" in calendar_flag_text:
+        rules.append(
+            "⚠️ **【データ鮮度警告】** 取得データに日付ズレまたは米ザラ場中の未確定値が含まれている。"
+            "古い日付の数値や未確定の出来高を根拠にシナリオ転換・断定を行わず、前回大局前提の維持を優先すること。"
         )
 
     if not rules:
@@ -666,11 +718,17 @@ def load_json_data(filepath: str, default):
 
 
 def save_json_list(filepath: str, data: list, keep: int) -> None:
+    if DRY_RUN:
+        print(f"[DRY_RUN] Skipped saving {filepath}")
+        return
     with open(filepath, "w", encoding="utf-8") as f:
         json.dump(data[-keep:], f, ensure_ascii=False, indent=2)
 
 
 def save_json_dict(filepath: str, data: dict) -> None:
+    if DRY_RUN:
+        print(f"[DRY_RUN] Skipped saving {filepath}")
+        return
     with open(filepath, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
@@ -731,6 +789,8 @@ def format_sentiment_summary(current_score: int | None, history: list) -> str:
 
 
 def send_discord_embed(webhook_url: str, title: str, description: str, color: int) -> None:
+    if DRY_RUN:
+        title = f"[DRY_RUN] {title}"
     max_len = 3800
     chunks = []
     current = ""
@@ -890,7 +950,7 @@ def run_morning_flow(
 ・メディア見出しを鵜呑みにせず、「新事実・具体金額があるか」で材料の強弱を必ず仕分けること。
 ・確認できた一次事実と推測を明確に分け、手口やアルゴ動向など裏付けのない後付け解説を禁止する。個別銘柄に言及する場合は必ず記事上で確認できたもののみ記載し、不明な情報は書かないこと。
 
---- カレンダー需給フラグ ---
+--- カレンダー需給・データ鮮度 ---
 {calendar_flag_text}
 --- システム強制制約（朝分析にも適用） ---
 {pre_guardrails}
@@ -938,7 +998,7 @@ def run_morning_flow(
     send_discord_embed(
         webhook_url,
         f"🌅 朝の事実スナップショット｜{now_str}",
-        f"**【カレンダー需給】**\n{calendar_flag_text}\n\n"
+        f"**【カレンダー需給・データ鮮度】**\n{calendar_flag_text}\n\n"
         f"**【主要指標】**\n{market_data_text}\n\n"
         f"**【日本株レントゲン＆過熱検知】**\n{jp_xray_text}\n\n"
         f"**【センチメント】**\n{sentiment_block}\n\n"
@@ -1022,7 +1082,7 @@ def run_evening_flow(
 ===SENTIMENT===
 （大引け後の日本株心理を -100〜+100 の整数1つだけで出力）
 
---- カレンダー需給フラグ ---
+--- カレンダー需給・データ鮮度 ---
 {calendar_flag_text}
 --- 大引け確定データ ---
 {market_data_text}
@@ -1130,7 +1190,7 @@ def run_evening_flow(
     send_discord_embed(
         webhook_url,
         f"🌆 引け後5軸事後検証（Post-Mortem）｜{now_str}",
-        f"**【カレンダー需給】** {calendar_flag_text}\n"
+        f"**【カレンダー需給・データ鮮度】**\n{calendar_flag_text}\n"
         f"**【大引け確定レントゲン】**\n{jp_xray_text}\n{news_sent_line}\n\n{jp_sector_text}\n\n"
         f"━━━━━━━━━━━━━━━━━━\n{evening_review}\n\n{rule_saved_msg}",
         color_orange,
@@ -1157,6 +1217,11 @@ def main() -> None:
     calendar_flag_text, is_sq_week = get_calendar_flags(now_jst)
 
     data_map = fetch_all_ohlcv_batch()
+    freshness_text, freshness_warnings = build_data_freshness(data_map, now_jst)
+    calendar_flag_text = f"{calendar_flag_text}\n{freshness_text}"
+    if freshness_warnings:
+        calendar_flag_text += "\n※データ鮮度に警告があるため、古い日付や未確定の出来高を根拠に断定しないこと。"
+
     market_data_text, sentiment_quant_text = build_market_data(data_map)
     jp_xray_text, jp_sector_text, xray_metrics = build_jp_internal_xray(data_map)
     us_sector_text = build_us_sector_flow(data_map)
