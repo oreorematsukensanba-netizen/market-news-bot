@@ -27,5 +27,11 @@
     "macro_version": 11,
     "sentiment_score": 25,
     "hypotheses": "クオンツリサーチャーとして、現在の「指数は底堅いがセクター内での選別が激しい」レジームに適応する指標を提案します。\n\n**💡 仮説1：【Sector-Skewness Divergence】（スイング）**\n- **狙う歪み**：指数（日経）と業種別指数の相関乖離。市場全体の底堅さの裏で、個別セクターが過剰売買されている「選別の歪み」を検出。\n- **Python計算式イメージ**：`z_score(Sector_Return - Index_Return).rolling(20).mean()`\n- **エントリー＆撤退**：指数連動乖離が-2σ以下まで拡大したセクターを拾い、乖離が平均値に戻るタイミングで撤退。\n\n**💡 仮説2：【Order-Flow Liquidity Pulse】（デイトレ）**\n- **狙う歪み**：板の厚みと歩み値の不均衡。後場の先物主導の買い戻し局面で、出来高を伴わない「空売り方の投げ（カバー）」による価格急騰を検知。\n- **Python計算式イメージ**：`abs(Trade_Volume * Price_Delta) / Order_Book_Depth`\n- **エントリー＆撤退**：上記パルス値が平均の3倍に達した瞬間を「買い戻し終了」と見なし、逆張りでショートエントリー。撤退は価格がEMA(5)を下回った時。"
+  },
+  {
+    "timestamp": "2026-12-09 18:09 JST",
+    "macro_version": 14,
+    "sentiment_score": -48,
+    "hypotheses": "**💡 仮説1：【Flight-to-Defensive Spread】（スイング戦略）**\n- **狙う歪み**：指数急落時に食品（1617.T）へ退避する実需マネーの流入。薄商い全体の逆を突く「出来高急増を伴う相対的アウトパフォーム」のトレンド追随。\n- **Python計算式（yfinance日足のみ）**：\n  `sprd = df['1617.T']['Close'].pct_change() - df['1321.T']['Close'].pct_change()`\n  `vr = df['1617.T']['Volume'] / df['1617.T']['Volume'].rolling(20).mean()`\n  `sig = sprd * vr`\n  `fds = (sig - sig.rolling(20).mean()) / sig.rolling(20).std()`\n- **エントリー**：`fds > 2.0` かつ日経平均前日比マイナスで翌日寄り1617.Tロング\n- **利確／損切り**：ロング利確＝買値比+2.5%上／損切り＝買値比-1.2%下\n\n**💡 仮説2：【Thin-Market Selloff Exhaustion】（翌日寄り戦略）**\n- **狙う歪み**：SQ・FOMC前の流動性真空で起きる「薄商い急落（商いを伴わない売り仕掛け）」の行き過ぎ。実需不在のオーバーシュート後の自律反発。\n- **Python計算式（yfinance日足のみ）**：\n  `vr = df['1321.T']['Volume'] / df['1321.T']['Volume'].rolling(20).mean()`\n  `raw = df['1321.T']['Close'].pct_change() / vr`\n  `tse = (raw - raw.rolling(20).mean()) / raw.rolling(20).std()`\n- **エントリー**：`tse < -2.0`（薄商い急落極値）の翌日寄りで1321.Tロング\n- **利確／損切り**：ロング利確＝買値比+1.5%上／損切り＝買値比-1.0%下"
   }
 ]
