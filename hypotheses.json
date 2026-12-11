@@ -33,5 +33,11 @@
     "macro_version": 14,
     "sentiment_score": -48,
     "hypotheses": "**💡 仮説1：【Flight-to-Defensive Spread】（スイング戦略）**\n- **狙う歪み**：指数急落時に食品（1617.T）へ退避する実需マネーの流入。薄商い全体の逆を突く「出来高急増を伴う相対的アウトパフォーム」のトレンド追随。\n- **Python計算式（yfinance日足のみ）**：\n  `sprd = df['1617.T']['Close'].pct_change() - df['1321.T']['Close'].pct_change()`\n  `vr = df['1617.T']['Volume'] / df['1617.T']['Volume'].rolling(20).mean()`\n  `sig = sprd * vr`\n  `fds = (sig - sig.rolling(20).mean()) / sig.rolling(20).std()`\n- **エントリー**：`fds > 2.0` かつ日経平均前日比マイナスで翌日寄り1617.Tロング\n- **利確／損切り**：ロング利確＝買値比+2.5%上／損切り＝買値比-1.2%下\n\n**💡 仮説2：【Thin-Market Selloff Exhaustion】（翌日寄り戦略）**\n- **狙う歪み**：SQ・FOMC前の流動性真空で起きる「薄商い急落（商いを伴わない売り仕掛け）」の行き過ぎ。実需不在のオーバーシュート後の自律反発。\n- **Python計算式（yfinance日足のみ）**：\n  `vr = df['1321.T']['Volume'] / df['1321.T']['Volume'].rolling(20).mean()`\n  `raw = df['1321.T']['Close'].pct_change() / vr`\n  `tse = (raw - raw.rolling(20).mean()) / raw.rolling(20).std()`\n- **エントリー**：`tse < -2.0`（薄商い急落極値）の翌日寄りで1321.Tロング\n- **利確／損切り**：ロング利確＝買値比+1.5%上／損切り＝買値比-1.0%下"
+  },
+  {
+    "timestamp": "2026-12-11 18:00 JST",
+    "macro_version": 18,
+    "sentiment_score": -85,
+    "hypotheses": "**💡 仮説1：Panic-Selling Exhaustion Spike（スイング／翌日寄り戦略）**\n- **狙う歪み**：SQショックによる海外勢のパニック投げ売り一巡後の自律反発を刈り取る。\n- **Python計算式（yfinance日足のみ）**：\n`usd_nk = df['1321.T']['Close'] / df['JPY=X']['Close']`\n`z_usd = (usd_nk - usd_nk.rolling(20).mean()) / usd_nk.rolling(20).std()`\n`vr = df['1321.T']['Volume'] / df['1321.T']['Volume'].rolling(20).median()`\n- **エントリー**：前日 `z_usd < -2.2` かつ `vr > 1.3` を満たし、翌日寄りが前日終値比-1.5%〜+0.5%（過大GD/GU除外・SQ直後有効）でロング。\n- **利確／損切り**：上＝5MA回復で利確／下＝買値-1.8%で損切り。\n\n**💡 仮説2：Dead-Cat Breadth Short（スイング／翌日寄り戦略）**\n- **狙う歪み**：内部健全度（ブレッドス）崩壊下でのSQ翌週の一時的GU戻りを叩く戻り売り。\n- **Python計算式（yfinance日足のみ）**：\n`breadth = pd.concat([df[t]['Close'] > df[t]['Close'].rolling(5).mean() for t in sectors], axis=1).mean(axis=1)`（sectors:1617.T〜1633.T）\n`gap = (df['1321.T']['Open'] - df['1321.T']['Close'].shift(1)) / df['1321.T']['Close'].shift(1)`\n- **エントリー**：前日 `breadth < 0.15` の翌朝、寄り `0.005 < gap < 0.015`（過大GU除外・重要イベント直後有効）でショート。\n- **利確／損切り**：下＝前日終値到達で利確／上＝売値+1.2%で損切り。"
   }
 ]
