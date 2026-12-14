@@ -39,5 +39,11 @@
     "macro_version": 18,
     "sentiment_score": -85,
     "hypotheses": "**💡 仮説1：Panic-Selling Exhaustion Spike（スイング／翌日寄り戦略）**\n- **狙う歪み**：SQショックによる海外勢のパニック投げ売り一巡後の自律反発を刈り取る。\n- **Python計算式（yfinance日足のみ）**：\n`usd_nk = df['1321.T']['Close'] / df['JPY=X']['Close']`\n`z_usd = (usd_nk - usd_nk.rolling(20).mean()) / usd_nk.rolling(20).std()`\n`vr = df['1321.T']['Volume'] / df['1321.T']['Volume'].rolling(20).median()`\n- **エントリー**：前日 `z_usd < -2.2` かつ `vr > 1.3` を満たし、翌日寄りが前日終値比-1.5%〜+0.5%（過大GD/GU除外・SQ直後有効）でロング。\n- **利確／損切り**：上＝5MA回復で利確／下＝買値-1.8%で損切り。\n\n**💡 仮説2：Dead-Cat Breadth Short（スイング／翌日寄り戦略）**\n- **狙う歪み**：内部健全度（ブレッドス）崩壊下でのSQ翌週の一時的GU戻りを叩く戻り売り。\n- **Python計算式（yfinance日足のみ）**：\n`breadth = pd.concat([df[t]['Close'] > df[t]['Close'].rolling(5).mean() for t in sectors], axis=1).mean(axis=1)`（sectors:1617.T〜1633.T）\n`gap = (df['1321.T']['Open'] - df['1321.T']['Close'].shift(1)) / df['1321.T']['Close'].shift(1)`\n- **エントリー**：前日 `breadth < 0.15` の翌朝、寄り `0.005 < gap < 0.015`（過大GU除外・重要イベント直後有効）でショート。\n- **利確／損切り**：下＝前日終値到達で利確／上＝売値+1.2%で損切り。"
+  },
+  {
+    "timestamp": "2026-12-14 18:42 JST",
+    "macro_version": 20,
+    "sentiment_score": -15,
+    "hypotheses": "**💡 仮説1：【Thin-Volume Reversal (TVR)】（翌日寄りショート）**\n- **狙う歪み**：実需不在の薄商い急伸と戻り売り上ヒゲに伴う翌日の反落。\n- **Python計算式（yfinance日足のみ）**：\n```python\nret = df[\"Close\"].pct_change()\nvr = df[\"Volume\"] / df[\"Volume\"].rolling(20).median()\nwick = (df[\"High\"] - df[[\"Open\", \"Close\"]].max(axis=1)) / (\n    df[\"High\"] - df[\"Low\"] + 1e-6\n)\n```\n- **エントリー**：1306.Tで前日`ret > 0.01`かつ`vr < 0.85`かつ`wick > 0.45`で翌日寄りショート（前日比GU+1.0%超/GD-0.8%超、日銀・米CPI翌日は除外）。\n- **利確／損切り**：下＝-1.5%利確／上＝+1.0%損切り（最長2日保有）。\n\n---\n\n**💡 仮説2：【Breadth-Decoupling Short (BDS)】（翌日寄りショート）**\n- **狙う歪み**：業種普及率が低迷する中で指数だけが先行上昇した内部崩壊の剥落。\n- **Python計算式（yfinance日足のみ）**：\n```python\ntopix_z = (c_1306 - c_1306.rolling(20).mean()) / c_1306.rolling(20).std()\nbreadth = sum(c[t] > c[t].rolling(5).mean() for t in tickers_17) / 17.0\n```\n- **エントリー**：1321.Tで前日`topix_z > 0.5`かつ`breadth < 0.45`で翌日寄りショート（前日比GU+0.8%超/GD-0.8%超、日銀会合翌日は除外）。\n- **利確／損切り**：下＝-1.8%利確／上＝+1.0%損切り（最長3日保有）。"
   }
 ]
