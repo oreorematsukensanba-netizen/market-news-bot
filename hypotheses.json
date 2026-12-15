@@ -45,5 +45,11 @@
     "macro_version": 20,
     "sentiment_score": -15,
     "hypotheses": "**💡 仮説1：【Thin-Volume Reversal (TVR)】（翌日寄りショート）**\n- **狙う歪み**：実需不在の薄商い急伸と戻り売り上ヒゲに伴う翌日の反落。\n- **Python計算式（yfinance日足のみ）**：\n```python\nret = df[\"Close\"].pct_change()\nvr = df[\"Volume\"] / df[\"Volume\"].rolling(20).median()\nwick = (df[\"High\"] - df[[\"Open\", \"Close\"]].max(axis=1)) / (\n    df[\"High\"] - df[\"Low\"] + 1e-6\n)\n```\n- **エントリー**：1306.Tで前日`ret > 0.01`かつ`vr < 0.85`かつ`wick > 0.45`で翌日寄りショート（前日比GU+1.0%超/GD-0.8%超、日銀・米CPI翌日は除外）。\n- **利確／損切り**：下＝-1.5%利確／上＝+1.0%損切り（最長2日保有）。\n\n---\n\n**💡 仮説2：【Breadth-Decoupling Short (BDS)】（翌日寄りショート）**\n- **狙う歪み**：業種普及率が低迷する中で指数だけが先行上昇した内部崩壊の剥落。\n- **Python計算式（yfinance日足のみ）**：\n```python\ntopix_z = (c_1306 - c_1306.rolling(20).mean()) / c_1306.rolling(20).std()\nbreadth = sum(c[t] > c[t].rolling(5).mean() for t in tickers_17) / 17.0\n```\n- **エントリー**：1321.Tで前日`topix_z > 0.5`かつ`breadth < 0.45`で翌日寄りショート（前日比GU+0.8%超/GD-0.8%超、日銀会合翌日は除外）。\n- **利確／損切り**：下＝-1.8%利確／上＝+1.0%損切り（最長3日保有）。"
+  },
+  {
+    "timestamp": "2026-12-15 18:07 JST",
+    "macro_version": 22,
+    "sentiment_score": -35,
+    "hypotheses": "**💡 仮説1：Retail-FOMO Decoupling Short（翌日寄り戦略）**\n- **狙う歪み**：指数・ブレッドス悪化時に個人マネーが新興へ群がる薄商いFOMO上昇の反落を叩く。\n- **Python計算式（yfinance日足のみ）**：\n`spr = 2516.T['Close'].pct_change(5) - 1306.T['Close'].pct_change(5)`\n`z_fomo = (spr - spr.rolling(20).mean()) / spr.rolling(20).std()`\n`vr = 2516.T['Volume'] / 2516.T['Volume'].rolling(20).median()`\n- **エントリー**：`z_fomo > 1.8` かつ `vr.clip(0.3, 3.0) < 1.0` 成立の翌日寄り2516.T空売り（GU>+1.5%・CPI/PPI直後は除外）。\n- **利確／損切り**：下＝Entry-3.5%で利確／上＝Entry+2.0%で損切り。\n\n---\n\n**💡 仮説2：SMH-Spillover Capitulation Rebound（翌日寄り戦略）**\n- **狙う歪み**：米半導体急落への連れ安で日経平均に過剰なパニック売り（商い急増）が出た後の自律反発。\n- **Python計算式（yfinance日足のみ）**：\n`spr = 1321.T['Close'].pct_change(3) - SMH['Close'].pct_change(3)`\n`z_spr = (spr - spr.rolling(20).mean()) / spr.rolling(20).std()`\n`vr = 1321.T['Volume'] / 1321.T['Volume'].rolling(20).median()`\n- **エントリー**：`z_spr < -1.8` かつ `vr.clip(0.3, 3.0) > 1.3` かつ `^VIX['Close'] < 28` で翌日寄り1321.T買い（GD<-1.5%・SQ当日朝は除外）。\n- **利確／損切り**：上＝Entry+2.5%で利確／下＝Entry-1.5%で損切り。"
   }
 ]
