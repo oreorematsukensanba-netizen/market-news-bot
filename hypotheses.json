@@ -51,5 +51,11 @@
     "macro_version": 22,
     "sentiment_score": -35,
     "hypotheses": "**💡 仮説1：Retail-FOMO Decoupling Short（翌日寄り戦略）**\n- **狙う歪み**：指数・ブレッドス悪化時に個人マネーが新興へ群がる薄商いFOMO上昇の反落を叩く。\n- **Python計算式（yfinance日足のみ）**：\n`spr = 2516.T['Close'].pct_change(5) - 1306.T['Close'].pct_change(5)`\n`z_fomo = (spr - spr.rolling(20).mean()) / spr.rolling(20).std()`\n`vr = 2516.T['Volume'] / 2516.T['Volume'].rolling(20).median()`\n- **エントリー**：`z_fomo > 1.8` かつ `vr.clip(0.3, 3.0) < 1.0` 成立の翌日寄り2516.T空売り（GU>+1.5%・CPI/PPI直後は除外）。\n- **利確／損切り**：下＝Entry-3.5%で利確／上＝Entry+2.0%で損切り。\n\n---\n\n**💡 仮説2：SMH-Spillover Capitulation Rebound（翌日寄り戦略）**\n- **狙う歪み**：米半導体急落への連れ安で日経平均に過剰なパニック売り（商い急増）が出た後の自律反発。\n- **Python計算式（yfinance日足のみ）**：\n`spr = 1321.T['Close'].pct_change(3) - SMH['Close'].pct_change(3)`\n`z_spr = (spr - spr.rolling(20).mean()) / spr.rolling(20).std()`\n`vr = 1321.T['Volume'] / 1321.T['Volume'].rolling(20).median()`\n- **エントリー**：`z_spr < -1.8` かつ `vr.clip(0.3, 3.0) > 1.3` かつ `^VIX['Close'] < 28` で翌日寄り1321.T買い（GD<-1.5%・SQ当日朝は除外）。\n- **利確／損切り**：上＝Entry+2.5%で利確／下＝Entry-1.5%で損切り。"
+  },
+  {
+    "timestamp": "2026-12-16 17:00 JST",
+    "macro_version": 24,
+    "sentiment_score": -68,
+    "hypotheses": "**💡 仮説1：Phantom-Rebound Short（翌日寄りショート）**\n- **狙う歪み**：ブレッドス崩壊下で発生する、薄商い先物主導のハリボテ反発（騙し上げ）の剥落。\n- **Python計算式（yfinance日足のみ）**：\n  `b5 = sum(s['Close'] > s['Close'].rolling(5).mean() for s in [1617..1633]) / 17`\n  `vr = (v_1321 / v_1321.rolling(20).median()).clip(0.3, 3.0)`\n- **エントリー**：`b5 < 0.15` かつ `c_1321 > o_1321` かつ `vr < 1.0` の翌日寄りショート（GU+1.0%超/GD-1.5%超、日銀・SQ直後は見送り）。\n- **利確／損切り**：下2.0%で利確／上1.0%で損切り。\n\n**💡 仮説2：SOX-Decoupling Defensive（翌日寄りスイング）**\n- **狙う歪み**：米半導体急落と外需売り局面における、TOPIX対比で相対強度が残る内需医薬品への逃避フロー。\n- **Python計算式（yfinance日足のみ）**：\n  `smh_z = (c_smh - c_smh.rolling(20).mean()) / c_smh.rolling(20).std()`\n  `rs = (c_1621 / c_1306) - (c_1621 / c_1306).rolling(20).mean()`\n  `vr = (v_1621 / v_1621.rolling(20).median()).clip(0.3, 3.0)`\n- **エントリー**：`smh_z < -1.5` かつ `rs > 0` かつ `vr >= 1.0` で翌日寄り1621.Tロング（GU+0.8%超/GD-1.2%超、日銀会合直後は見送り）。\n- **利確／損切り**：上2.5%で利確／下1.2%で損切り。"
   }
 ]
