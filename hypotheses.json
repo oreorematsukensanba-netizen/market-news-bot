@@ -57,5 +57,11 @@
     "macro_version": 24,
     "sentiment_score": -68,
     "hypotheses": "**💡 仮説1：Phantom-Rebound Short（翌日寄りショート）**\n- **狙う歪み**：ブレッドス崩壊下で発生する、薄商い先物主導のハリボテ反発（騙し上げ）の剥落。\n- **Python計算式（yfinance日足のみ）**：\n  `b5 = sum(s['Close'] > s['Close'].rolling(5).mean() for s in [1617..1633]) / 17`\n  `vr = (v_1321 / v_1321.rolling(20).median()).clip(0.3, 3.0)`\n- **エントリー**：`b5 < 0.15` かつ `c_1321 > o_1321` かつ `vr < 1.0` の翌日寄りショート（GU+1.0%超/GD-1.5%超、日銀・SQ直後は見送り）。\n- **利確／損切り**：下2.0%で利確／上1.0%で損切り。\n\n**💡 仮説2：SOX-Decoupling Defensive（翌日寄りスイング）**\n- **狙う歪み**：米半導体急落と外需売り局面における、TOPIX対比で相対強度が残る内需医薬品への逃避フロー。\n- **Python計算式（yfinance日足のみ）**：\n  `smh_z = (c_smh - c_smh.rolling(20).mean()) / c_smh.rolling(20).std()`\n  `rs = (c_1621 / c_1306) - (c_1621 / c_1306).rolling(20).mean()`\n  `vr = (v_1621 / v_1621.rolling(20).median()).clip(0.3, 3.0)`\n- **エントリー**：`smh_z < -1.5` かつ `rs > 0` かつ `vr >= 1.0` で翌日寄り1621.Tロング（GU+0.8%超/GD-1.2%超、日銀会合直後は見送り）。\n- **利確／損切り**：上2.5%で利確／下1.2%で損切り。"
+  },
+  {
+    "timestamp": "2026-12-17 17:03 JST",
+    "macro_version": 26,
+    "sentiment_score": 15,
+    "hypotheses": "**💡 仮説1：NT薄商い過熱フェード（スイング／翌日寄り戦略）**\n- **狙う歪み**：特定値がさ主導・薄商いによるNT倍率急拡大後の反落\n- **Python計算式（yfinance日足のみ）**：\n`nt = C['1321.T'] / C['1306.T']`\n`nt_z = (nt - nt.rolling(20).mean()) / nt.rolling(20).std()`\n`vr = V['1321.T'] / V['1321.T'].rolling(20).median()`\n- **エントリー**：中央銀イベント翌朝除く。`nt_z > 2.0`かつ`vr < 1.0`で翌日寄り売り（GU>1.0%除外）\n- **利確／損切り**：下=ntが20MA復帰で利確／上=+1.8%で損切り\n\n**💡 仮説2：ブレッドス不整合ショート（スイング／翌日寄り戦略）**\n- **狙う歪み**：業種裾野（ブレッドス）拡大を欠いた指数急騰の剥落\n- **Python計算式（yfinance日足のみ）**：\n`b_ratio = sum((C[s] > C[s].rolling(5).mean()).astype(int) for s in s17) / 17`\n`ret = C['1321.T'].pct_change()`\n`ret_z = (ret - ret.rolling(20).mean()) / ret.rolling(20).std()`\n- **エントリー**：イベント日除く。`ret_z > 2.0`かつ`b_ratio < 0.45`で翌日寄り売り（GU>1.2%除外）\n- **利確／損切り**：下=-2.5%で利確／上=+1.5%で損切り"
   }
 ]
