@@ -63,5 +63,11 @@
     "macro_version": 26,
     "sentiment_score": 15,
     "hypotheses": "**💡 仮説1：NT薄商い過熱フェード（スイング／翌日寄り戦略）**\n- **狙う歪み**：特定値がさ主導・薄商いによるNT倍率急拡大後の反落\n- **Python計算式（yfinance日足のみ）**：\n`nt = C['1321.T'] / C['1306.T']`\n`nt_z = (nt - nt.rolling(20).mean()) / nt.rolling(20).std()`\n`vr = V['1321.T'] / V['1321.T'].rolling(20).median()`\n- **エントリー**：中央銀イベント翌朝除く。`nt_z > 2.0`かつ`vr < 1.0`で翌日寄り売り（GU>1.0%除外）\n- **利確／損切り**：下=ntが20MA復帰で利確／上=+1.8%で損切り\n\n**💡 仮説2：ブレッドス不整合ショート（スイング／翌日寄り戦略）**\n- **狙う歪み**：業種裾野（ブレッドス）拡大を欠いた指数急騰の剥落\n- **Python計算式（yfinance日足のみ）**：\n`b_ratio = sum((C[s] > C[s].rolling(5).mean()).astype(int) for s in s17) / 17`\n`ret = C['1321.T'].pct_change()`\n`ret_z = (ret - ret.rolling(20).mean()) / ret.rolling(20).std()`\n- **エントリー**：イベント日除く。`ret_z > 2.0`かつ`b_ratio < 0.45`で翌日寄り売り（GU>1.2%除外）\n- **利確／損切り**：下=-2.5%で利確／上=+1.5%で損切り"
+  },
+  {
+    "timestamp": "2026-12-18 17:08 JST",
+    "macro_version": 29,
+    "sentiment_score": 65,
+    "hypotheses": "**💡 仮説1：出遅れセクター実需循環（ロング／翌日寄り戦略）**\n- **狙う歪み**：指数急騰・利上げ通過後、値がさ株から出遅れた低乖離実需セクターへの資金循環。\n- **Python計算式（yfinance日足のみ）**：\n`vr = (Volume / Volume.rolling(20).median()).clip(0.3, 3.0)`\n`z_dev = (Close - Close.rolling(25).mean()) / Close.rolling(25).std()`\n- **エントリー**：建設・資材ETF(1619.T)等で `z_dev < 0` かつ `vr > 1.5` 翌日寄り（GU+1.2%以下限定・中銀会合直後有効）。\n- **利確／損切り**：上＝+3.0%利確／下＝-1.5%損切り（保有上限3日）。\n\n---\n\n**💡 仮説2：上ヒゲ過熱剥落フェード（ショート・フェード／翌日寄り戦略）**\n- **狙う歪み**：急踏み上げ達成感と週末前の持ち高調整に伴う、巨大上ヒゲ形成後の反落。\n- **Python計算式（yfinance日足のみ）**：\n`wick = (High - np.maximum(Open, Close)) / (High - Low + 1e-6)`\n`z_ret = ((Close/Close.shift(1)-1) - (Close/Close.shift(1)-1).rolling(20).mean()) / (Close/Close.shift(1)-1).rolling(20).std()`\n- **エントリー**：1321.Tで `wick > 0.7` かつ `z_ret > 1.5` 翌日寄り（GD-1.0%超の過大乖離は除外）。\n- **利確／損切り**：下＝-2.0%利確／上＝+1.0%損切り（当日引け成行決済）。"
   }
 ]
