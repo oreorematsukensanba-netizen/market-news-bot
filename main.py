@@ -436,7 +436,7 @@ def build_market_data(data_map: dict[str, pd.DataFrame]) -> tuple[str, str]:
 
 
 def build_jp_internal_xray(data_map: dict[str, pd.DataFrame]) -> tuple[str, str, dict]:
-    """日本株内部レントゲン＋日本株セクターTop3/Bottom3＋ハード制約用メトリクス"""
+    """日本株内部レントゲン＋日本株セクターTop3/Bottom3＋メトリクス"""
     xray_lines = []
     metrics: dict[str, float | None] = {
         "health_score": None,
@@ -532,7 +532,7 @@ def build_jp_internal_xray(data_map: dict[str, pd.DataFrame]) -> tuple[str, str,
 
         div_warn = ""
         if n225_5d > 1.0 and b5_pct < 50:
-            div_warn = " ⚠️ハリボテ警戒"
+            div_warn = " ⚡値がさ先行（循環物色待ち）"
         elif n225_5d < -1.0 and b5_pct >= 60:
             div_warn = " 💡押し目好機"
 
@@ -546,7 +546,7 @@ def build_jp_internal_xray(data_map: dict[str, pd.DataFrame]) -> tuple[str, str,
         health_label = (
             "強固な本物の上昇"
             if health_score >= 75
-            else ("健全・循環物色" if health_score >= 55 else ("選別・警戒ゾーン" if health_score >= 35 else "内部悪化・防御優先"))
+            else ("健全・循環物色" if health_score >= 55 else ("選別・警戒ゾーン" if health_score >= 35 else "内部悪化・初動監視"))
         )
         xray_lines.insert(0, f"• **日本株健全度スコア**: **`{health_score}/100`**（{health_label}）")
 
@@ -580,61 +580,62 @@ def build_jp_internal_xray(data_map: dict[str, pd.DataFrame]) -> tuple[str, str,
 
 def build_hard_guardrails(
     metrics: dict,
+    data_map: dict[str, pd.DataFrame],
     current_score: int | None,
     history: list,
     calendar_flag_text: str,
     is_sq_week: bool,
 ) -> str:
-    """定量レントゲン数値に基づくAI作文の暴走防止（強制ロック）を生成"""
+    """防御ロックを廃止し、『データ鮮度』『米国実需オーバーライド』『需給の歪み』だけを通知する"""
     rules = []
-    health = metrics.get("health_score")
-    b5 = metrics.get("b5_pct")
-    vol_r = metrics.get("n225_vol_ratio")
 
-    defensive_triggers = []
-    if health is not None and health < 35:
-        defensive_triggers.append(f"健全度 {health:.0f}/100 (<35)")
-    if b5 is not None and b5 < 20:
-        defensive_triggers.append(f"17業種5MA上 {b5:.0f}% (<20%)")
-    if vol_r is not None and vol_r < 0.90:
-        defensive_triggers.append(f"日経出来高 {vol_r:.2f}倍 (<0.90倍の薄商い)")
-
-    if defensive_triggers:
+    # 1. データ鮮度警告がある場合は、日本株レントゲンでの断定を止める
+    if "データ鮮度に警告" in calendar_flag_text:
         rules.append(
-            f"🔒 **【強気判定ロック発動】**（根拠: {' / '.join(defensive_triggers)}）\n"
-            "  - 日経平均の終値が高く見えても、内部スカスカのハリボテ反発の疑いが濃厚。\n"
-            "  - ①「パニック収束」「底堅い推移へ移行」等の楽観認定を禁止。\n"
-            "  - ②強気（上昇・底堅い）メインシナリオの確率引き上げを禁止（前回以下を維持）。\n"
-            "  - ③建玉上限は最大20%以下（防御優先・短期回転のみ）に制限し、薄商い・SQ週のデイトレは「9:00〜10:30限定・後場の新規エントリー禁止」と明記すること。"
+            "⚠️ **【データ鮮度警告】** 日本株データに日付ズレまたは米ザラ場中の未確定値あり。"
+            "古い日付の健全度スコアやブレッドスを根拠に弱気ロック・断定を行うな。"
         )
 
+    # 2. 米国実需オーバーライド検知（初動の踏み上げを「ハリボテ」と切り捨てないための強制解除）
+    us_thrust_reasons = []
+    smh_df = data_map.get("SMH")
+    if smh_df is not None and len(smh_df["Close"].dropna()) >= 2:
+        smh_1d = _pct_change(smh_df["Close"].dropna(), 1) or 0.0
+        smh_vr = _calc_vol_ratio_median(smh_df)
+        if smh_1d >= 3.0 and smh_vr >= 1.2:
+            us_thrust_reasons.append(f"SMH {smh_1d:+.1f}% (出来高{smh_vr:.1f}倍)")
+
+    vix_df = data_map.get("^VIX")
+    if vix_df is not None and len(vix_df["Close"].dropna()) >= 2:
+        vix_1d = _pct_change(vix_df["Close"].dropna(), 1) or 0.0
+        if vix_1d <= -10.0:
+            us_thrust_reasons.append(f"VIX急落 {vix_1d:+.1f}%")
+
+    if us_thrust_reasons:
+        rules.append(
+            f"🚀 **【米国実需オーバーライド発動】**（根拠: {' / '.join(us_thrust_reasons)}）\n"
+            "  - 米国で出来高を伴う実需買い・恐怖剥落が発生中。\n"
+            "  - 日本株のブレッドス（5MA上）や健全度が低くても、それを理由に『ハリボテ反発・買い厳禁』と決めつけるな。\n"
+            "  - 相場の初動は必ず一部の値がさ・半導体から始まる。ショートカバー踏み上げ＆出遅れセクターへの循環物色シナリオを最優先で検討せよ。"
+        )
+
+    # 3. 心理スコアの極端な振れ（逆張り燃料の検知用）
     if current_score is not None:
         past_scores = [h["sentiment_score"] for h in history if isinstance(h.get("sentiment_score"), (int, float))]
         if past_scores:
             ma5 = sum(past_scores[-5:]) / len(past_scores[-5:])
             diff = current_score - ma5
-            if diff >= 35:
+            if abs(diff) >= 35:
+                direction = "急楽観（FOMO・出尽くし警戒）" if diff > 0 else "急悲観（セリクラ・踏み上げ燃料）"
                 rules.append(
-                    f"⚠️ **【心理スコア急反発アラート】**（今回 `{current_score:+d}` / 直近平均 `{ma5:+.1f}` / 乖離 `{diff:+.1f}`）\n"
-                    "  - たった1日の反発やヘッドラインで市場・AI心理が楽観へ急振れしている警戒シグナル。早とちり・ショートカバーによる一時的過熱として割り引け。"
+                    f"⚡ **【心理スコア急変】**（今回 `{current_score:+d}` / 直近平均 `{ma5:+.1f}` / 乖離 `{diff:+.1f}` → {direction}）"
                 )
 
     if is_sq_week:
         sq_header = calendar_flag_text.splitlines()[0]
-        rules.append(
-            f"📅 **【SQ需給歪み注意】** {sq_header} "
-            "（デイトレは9:00〜10:30限定・後場の新規エントリー原則禁止）"
-        )
+        rules.append(f"📅 **【SQ週ノイズ】** {sq_header}（後場のピンニング歪みに注意）")
 
-    if "データ鮮度に警告" in calendar_flag_text:
-        rules.append(
-            "⚠️ **【データ鮮度警告】** 取得データに日付ズレまたは米ザラ場中の未確定値が含まれている。"
-            "古い日付の数値や未確定の出来高を根拠にシナリオ転換・断定を行わず、前回大局前提の維持を優先すること。"
-        )
-
-    if not rules:
-        return "（強制ロックなし：通常評価可）"
-    return "\n".join(rules)
+    return "\n".join(rules) if rules else "（特段のシステム制約なし）"
 
 
 def build_us_sector_flow(data_map: dict[str, pd.DataFrame]) -> str:
@@ -834,14 +835,14 @@ def update_macro_scenario(
 あなたはグローバルマクロ＆日本株ストラテジストです。
 以下の全データから、個人投資家の判断軸となる**「大局シナリオ（Ver.1）」**を簡潔に構築してください。
 
-【絶対厳守：システム強制制約（これに反する解釈は禁止）】
+【システムアラート（最優先で反映すること）】
 {hard_guardrails}
 
 【出力フォーマット（全体650文字以内・簡潔に）】
-**■ 現レジーム＆建玉方針**：（レジーム名と建玉上限・基本スタイルを2行で）
+**■ 現レジーム＆戦術方針**：（レジーム名と攻め・守りの基本スタイルを2行で）
 **■ メインシナリオ（〇〇%｜1〜3ヶ月）**：（3行以内で）
 **■ サブ／リスクケース（〇〇%）**：（2行以内で）
-**■ 転換トリガー**：（VIX・ドル円・米10年債・健全度など具体数値3つ）
+**■ 転換トリガー**：（VIX・ドル円・米実需・需給など具体数値3つ）
 
 === 最新データ ===
 {market_data_text}
@@ -861,18 +862,18 @@ def update_macro_scenario(
     prompt_update = f"""
 あなたはグローバルマクロ＆日本株ストラテジストです。
 既存の「大局シナリオ（Ver.{prev_version} / {prev_updated}）」を、今回の「{session_label}」の全データと突き合わせてアップデートしてください。
-1日のノイズやイベント前の薄商い反発でコロコロ強気転換せず、定量レントゲン（健全度・ブレッドス・出来高）との整合性を最優先してください。
+米国実需オーバーライドが発動している場合は、日本株の遅行ブレッドスに縛られず初動転換の可能性を機動的に織り込んでください。
 
-【絶対厳守：システム強制制約（これに反する楽観解釈・確率引き上げは禁止）】
+【システムアラート（最優先で反映すること）】
 {hard_guardrails}
 
 【出力フォーマット（必ず `===DIFF===` で2つに分ける・全体850文字以内）】
-**■ 現レジーム＆建玉方針**：
+**■ 現レジーム＆戦術方針**：
 **■ メインシナリオ（〇〇%｜1〜3ヶ月）**：
 **■ サブ／リスクケース（〇〇%）**：
 **■ 転換トリガー**：
 ===DIFF===
-（前回 Ver.{prev_version} からの変更点・確率修正の理由を2行・150文字以内で。定量ロックが発動している場合はその旨も明記。変化なしなら「大局前提を維持」と明記）
+（前回 Ver.{prev_version} からの変更点・確率修正の理由を2行・150文字以内で。変化なしなら「大局前提を維持」と明記）
 
 === 前回シナリオ（Ver.{prev_version}） ===
 {prev_text}
@@ -908,51 +909,49 @@ def run_morning_flow(
     us_sector_text: str,
     news_text: str,
     xray_metrics: dict,
+    data_map: dict[str, pd.DataFrame],
     calendar_flag_text: str,
     is_sq_week: bool,
     history: list,
     webhook_url: str,
 ) -> None:
-    """朝モード（2カード凝縮版）：事実 → 群衆の偏りと歪み（デイ／スイング分離）＋大局"""
+    """朝モード（2カード凝縮版）：事実 → 強制対立＆1択ジャッジ＋大局"""
     color_blue = 0x3498DB
 
     playbooks = load_json_data(PLAYBOOKS_FILE, [])
     recent_rules = "\n".join([f"- [{p['timestamp']}] {p['rule']}" for p in playbooks[-10:]])
 
     pre_guardrails = build_hard_guardrails(
-        xray_metrics, None, history, calendar_flag_text, is_sq_week
+        xray_metrics, data_map, None, history, calendar_flag_text, is_sq_week
     )
 
     prompt_step1 = f"""
 あなたはプロップトレーダーの戦略参謀です。
-「〇〇セクターが上がる」といったありきたりな予想は避け、**①昨晩〜今朝の事実と予定イベント**を正確に押さえた上で、**②今日、群衆の注文がどこに偏り、どこに期待値の高い『歪み』が発生するか**を「デイトレ視点」と「スイング視点」に分けて整理してください。
+安全配慮・資金管理の説教・建玉制限・『見送り／様子見が最適』という逃げコメントを**一切禁止**します。
+「普通のAIなら無難に様子見と言う盤面」で、群衆の注文の偏りから**最も非対称性（期待値）が高い歪み**を1択で撃ち抜いてください。
 
-【出力フォーマット（必ず末尾に `===SENTIMENT===` をつけて整数1つを書くこと・本文1050文字以内）】
-**■ 1. 昨晩〜今朝の「事実」トップ4（値動きの主因・控える重要イベント・国策／レーティング／局所テーマ）**
-- （事実のみ簡潔に。FOMC・CPI・決算・SQ週など重要イベントが控えていれば必ず1行目に明記）
+【出力フォーマット（必ず末尾に `===SENTIMENT===` をつけて整数1つを書くこと・本文1100文字以内）】
+**■ 1. 昨晩〜今朝の「事実」トップ3（主因・イベント・実需の偏り）**
+- （事実のみ簡潔に。メディアの論評ではなく「新事実・具体金額・出来高」で仕分ける）
 
-**■ 2. デイトレ視点：今日9時の「群衆の偏り」と歪み**
-- **時間帯・出撃制約**：（システム強制制約に時間帯ロックがある場合は「9:00〜10:30限定・後場の新規エントリー禁止」を先頭に明記）
-- **寄り天・早とちり警戒**：見出しだけ派手だが中身が薄い材料（既出計画の焼き直し、予算額未定の原案、指標すり替えや留保ワード付きの火消しコメント）で成行買いが偏りそうな場所
-- **寄り底・連れ安・レーティング歪み**：感情的な売りや格下げ・格上げで需給が偏りそうな場所、または業績に直結する本物のサプライズ
+**■ 2. 強気派 vs 弱気派（強制対立：仲裁禁止）**
+- **🐂 攻め（買い・踏み上げ派）の主張**：悪材料を飲み込む強さ、空売り燃料、出遅れ循環の根拠
+- **🐻 叩き（売り・寄り天派）の主張**：期待値先行の罠、出尽くし、イベント前の利確圧力の根拠
 
-**■ 3. スイング視点：数日単位の「構造的歪み」と資金の軸**
-- 日本株内部（健全度・17業種ブレッドス・ドル建て225・出来高）から見た資金シフト先と警戒点
+**■ 3. 本日の1択ジャッジ＆即死ライン（見送り・確認待ち禁止）**
+- **結論**：【買い（押し目・踏み上げ狙い）】か【売り（寄り天・フェード狙い）】のどちらか**1択**で断言せよ。
+- **狙う場所（デイトレ／数日スイング）**：今日9時〜ザラ場で群衆が最もミスりやすい歪みポイント
+- **即死ライン（撤退スイッチ）**：この仮説が外れたと0.1秒で認める具体的な値動き条件
 
-**■ 4. 過去プレイブック照合（事前アラート）**
-- （過去ルールと合致する警戒条件があれば1〜2行で。なければ「合致なし」）
+**■ 4. 過去プレイブック照合**
+- （合致があれば1行で。なければ「合致なし」）
 
 ===SENTIMENT===
-（本日の市場心理を -100（総悲観）〜 0（中立）〜 +100（総楽観・FOMO過熱）の整数1つだけで出力）
-
-【厳守ルール】
-・未確認の噂や釣り見出しは採用しない。一般論や優等生的な逃げコメント禁止。
-・メディア見出しを鵜呑みにせず、「新事実・具体金額があるか」で材料の強弱を必ず仕分けること。
-・確認できた一次事実と推測を明確に分け、手口やアルゴ動向など裏付けのない後付け解説を禁止する。個別銘柄に言及する場合は必ず記事上で確認できたもののみ記載し、不明な情報は書かないこと。
+（本日の市場心理を -100（総悲観）〜 +100（総楽観）の整数1つだけで出力）
 
 --- カレンダー需給・データ鮮度 ---
 {calendar_flag_text}
---- システム強制制約（朝分析にも適用） ---
+--- システムアラート ---
 {pre_guardrails}
 --- 過去プレイブック ---
 {recent_rules if recent_rules else "なし"}
@@ -975,7 +974,7 @@ def run_morning_flow(
     sentiment_block = f"{sentiment_quant_text}\n{news_sent_line}"
 
     hard_guardrails = build_hard_guardrails(
-        xray_metrics, sentiment_score, history, calendar_flag_text, is_sq_week
+        xray_metrics, data_map, sentiment_score, history, calendar_flag_text, is_sq_week
     )
 
     macro_data, macro_diff = update_macro_scenario(
@@ -1005,10 +1004,10 @@ def run_morning_flow(
         f"{jp_sector_text}\n\n{us_sector_text}",
         color_blue,
     )
-    # カード2：事実整理 × 群衆の偏りと歪み（デイ／スイング）＋大局シナリオ
+    # カード2：強制対立 × 1択ジャッジ＋大局シナリオ
     send_discord_embed(
         webhook_url,
-        f"🎯 群衆の偏り・歪みマップ＆大局（Ver.{macro_data['version']}）｜{now_str}",
+        f"🎯 強気vs弱気＆1択ジャッジ・大局（Ver.{macro_data['version']}）｜{now_str}",
         f"{morning_analysis}\n\n━━━━━━━━━━━━━━━━━━\n"
         f"**🧭 大局シナリオ更新（Ver.{macro_data['version']}）**\n"
         f"*修正点*: {macro_diff}\n\n{macro_data['scenario_text']}",
@@ -1027,6 +1026,7 @@ def run_evening_flow(
     us_sector_text: str,
     news_text: str,
     xray_metrics: dict,
+    data_map: dict[str, pd.DataFrame],
     calendar_flag_text: str,
     is_sq_week: bool,
     history: list,
@@ -1045,39 +1045,37 @@ def run_evening_flow(
     )
 
     prompt_review = f"""
-あなたはプロップファームのリスク管理官兼トレードコーチです。
-本日の大引け確定データ・場中ニュース・今朝の歪みマップを突き合わせ、結果論や後知恵バイアスを厳格に排した**5軸の事後検証（Post-Mortem）**を行ってください。
+あなたはプロップトレーダーの専属アナリストです。
+本日の大引け確定データ・場中ニュース・今朝のジャッジを突き合わせ、**5軸の事後検証（Post-Mortem）**を行ってください。
 
-【最重要ルール（過学習・早とちり防止）】
-1. **原因の汚染チェックを最優先する**：今日の値動きが「場中の突発ヘッドライン（要人・経営陣発言、報道）」「SQ週の節目ピンニング需給」「直前に控える巨大イベント（FOMC・CPI・重要決算・10-Q等）前の持ち高調整」による一時的な歪みである場合、それを『自然な自律反発』や『再現性の高い法則』と認定することを**禁止**する。
-2. **定量レントゲンとの整合性**：健全度が低い・5MA上業種が少ない・出来高が薄いのに指数終値だけ高い日は「中身スカスカのハリボテ上昇」として評価し、後知恵で「朝一で逆張り買いが最適だった」と安易に肯定しないこと。
-3. **絶対価格ハードコード禁止**：新規ルールに「日経先物59,000円」のような具体的な円水準を埋め込むな（必ず変化率％・乖離率・MA・出来高倍率など相対指標で記述すること）。
-4. **事実と推測の厳格分離**：確認できた一次事実と推測を明確に分け、手口やアルゴ動向など裏付けのない後付け解説を禁止する。個別銘柄に言及する場合は必ず記事上で確認できたもののみ記載し、不明・曖昧な銘柄情報は書かないこと。
+【最重要ルール】
+1. **「静観が最適」への逃げ禁止**：日経平均が ±1.5%以上動いた日、または主要セクターが大きく動いた日に「イベント前だから静観が正解だった」と逃げることを禁止する。**『どの先行サイン（米国実需・寄り前気配・悪材料への無反応など）を見ていれば、この値幅の一部を初動で取れたか』**を必ず1つ抽出せよ。
+2. **遅行バイアスの排除**：ブレッドスや出来高が低いからといって「ハリボテ上昇だったからスルーで正解」と切り捨てるな。初動の踏み上げで実際に値幅が出たなら、その需給構造を素直に分析せよ。
+3. **絶対価格ハードコード禁止**：新規ルールに「59,000円」のような円水準は書くな（必ず変化率％・乖離率・MA・出来高倍率で書く）。
 
-【出力フォーマット（必ず末尾に4つのタグを順番通りにつけること・本文1100文字以内）】
-**■ 1. 本日の値動きの事実・原因仕分け（ヘッドライン／SQ／イベント汚染の有無）**
-- （前場・後場の変化、主因が「純粋需給」か「突発ニュース・SQ歪み」か、朝想定とのギャップ）
+【出力フォーマット（末尾に4つのタグを順番通りにつける・本文1100文字以内）】
+**■ 1. 本日の値動きの事実・原因仕分け（純粋需給か、ヘッドライン／イベント歪みか）**
+- （前場・後場の変化、今朝の1択ジャッジの答え合わせ）
 
-**■ 2. 事前リスク管理ベースで最適だった立ち回り（デイトレ ／ スイング）**
-- （結果論で一番儲かった手ではなく、朝時点で期待値とリスク管理が釣り合っていた行動。見送りが正解なら「見送り」と明記）
+**■ 2. 初動を取れたはずの「攻めの一手」と「逃げ足」**
+- （結果論の完璧な底・天井ではなく、**場中のどの違和感・先行サインで打診できたか**と、外れた場合の損切りライン）
 
 **■ 3. 事前予測可能性：【高 ／ 中 ／ 低（突発）】**
-- （朝または前場前半のどの定量サインで察知できたか。突発ヘッドライン依存なら必ず「低」）
+- （朝または寄り直後のどの定量サインで察知できたか）
 
-**■ 4. 撤退スイッチ（分水嶺）＆🔥資金の逃げ先・局所テーマ**
-- （想定崩壊の撤退トリガー／逆行高したセクターや中小型テーマ株）
+**■ 4. 資金の逃げ先・局所テーマ（次につながる循環物色）**
+- （逆行高したセクターや、明日以降に資金が回りそうな出遅れ枠）
 
 **■ 5. パターンの再現性：【高 ／ 中 ／ 低】**
-- （突発ニュース・SQ歪み・イベント前の特殊事情が混ざる場合は必ず「低」）
 
 ===CONTAMINATED===
-（本日の値動きが突発ヘッドライン・SQピンニング・重要イベント前調整に大きく汚染されていたなら「YES」、純粋な需給・トレンドなら「NO」の1語のみ）
+（突発ヘッドライン・SQピンニング・重要イベント前調整に大きく汚染されていたなら「YES」、それ以外は「NO」の1語のみ）
 
 ===REPRODUCIBILITY===
-（再現性判定を「HIGH」「MID」「LOW」の1語のみ。汚染日がYESなら必ず「LOW」）
+（「HIGH」「MID」「LOW」の1語のみ）
 
 ===RULE===
-（CONTAMINATEDが「NO」かつREPRODUCIBILITYが「HIGH」のときのみ、翌朝以降の事前アラート用ルールを「【条件】〜のときは、【行動】〜せよ」の形式で120文字以内1行で書く。具体的な円水準の記載禁止。それ以外は必ず「NONE」）
+（CONTAMINATEDが「NO」かつREPRODUCIBILITYが「HIGH」のときのみ、「【条件】〜のときは、【行動】〜せよ」を120文字以内1行で。それ以外は「NONE」）
 
 ===SENTIMENT===
 （大引け後の日本株心理を -100〜+100 の整数1つだけで出力）
@@ -1116,7 +1114,7 @@ def run_evening_flow(
         rule_saved_msg = reject_reason
 
     hard_guardrails = build_hard_guardrails(
-        xray_metrics, sentiment_score, history, calendar_flag_text, is_sq_week
+        xray_metrics, data_map, sentiment_score, history, calendar_flag_text, is_sq_week
     )
 
     macro_data, macro_diff = update_macro_scenario(
@@ -1135,6 +1133,10 @@ def run_evening_flow(
 あなたは厳格なクオンツリサーチャーです。
 現在の大局レジームと本日の5軸事後検証を踏まえ、**実際にPython＋yfinanceで今すぐバックテストできるオリジナル指標仮説を2つ**提案してください。
 
+【売買方向のバランス制約】
+- **仮説1は必ず【ロング（買い）戦略】**（初動の踏み上げ、米国実需連動、出遅れセクター循環、悪材料出尽くし押し目など）にすること。
+- **仮説2は必ず【ショート（売り）またはフェード戦略】**（過熱の剥落、ダマシ反落など）にすること。
+
 【絶対厳守：データ制約（取得不能データの使用禁止）】
 - 使用可能なデータ：`yfinance` で取得できる日足OHLCV（`Open, High, Low, Close, Volume`）、日米指数・セクターETF（1617.T〜1633.T, 1306.T, 1321.T, 200A.T, 2516.T, SMH, XLK, SPY, IWM等）、`^VIX`、`^TNX`、`JPY=X` のみ。
 - **使用禁止**：板情報（Order Book Depth）、歩み値・ティックデータ、日中分足、信用残、オプション建玉など、本スクリプトで取得していないデータは絶対に使わないこと。
@@ -1146,13 +1148,13 @@ def run_evening_flow(
 4. **売買方向とギャップ制約のチェック**：ロングなら「上＝利確／下＝損切り」、ショートなら「下＝利確／上＝損切り」を**必ず両方**明記すること。また、翌日寄りエントリー戦略では、前日終値比の過大ギャップ除外（GU/GD上限）と重要イベント通過直後の扱いを必ず併記すること。
 
 【出力フォーマット（各240文字以内・簡潔に）】
-**💡 仮説1：【指標名】（スイング／翌日寄り戦略）**
+**💡 仮説1：【指標名】（ロング／翌日寄り戦略）**
 - **狙う歪み**：
 - **Python計算式（yfinance日足のみ）**：
 - **エントリー**：
 - **利確／損切り**：
 
-**💡 仮説2：【指標名】（スイング／翌日寄り戦略）**
+**💡 仮説2：【指標名】（ショート・フェード／翌日寄り戦略）**
 - **狙う歪み**：
 - **Python計算式（yfinance日足のみ）**：
 - **エントリー**：
@@ -1240,14 +1242,14 @@ def main() -> None:
                 client, model_candidates, now_str,
                 market_data_text, jp_xray_text, jp_sector_text,
                 sentiment_quant_text, us_sector_text, news_text,
-                xray_metrics, calendar_flag_text, is_sq_week, history, webhook_url,
+                xray_metrics, data_map, calendar_flag_text, is_sq_week, history, webhook_url,
             )
         else:
             run_morning_flow(
                 client, model_candidates, now_str,
                 market_data_text, jp_xray_text, jp_sector_text,
                 sentiment_quant_text, us_sector_text, news_text,
-                xray_metrics, calendar_flag_text, is_sq_week, history, webhook_url,
+                xray_metrics, data_map, calendar_flag_text, is_sq_week, history, webhook_url,
             )
     except Exception as e:
         send_discord_embed(
