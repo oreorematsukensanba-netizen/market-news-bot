@@ -75,5 +75,11 @@
     "macro_version": 31,
     "sentiment_score": 78,
     "hypotheses": "**💡 仮説1：出遅れ景気敏感循環モメンタム（ロング／翌日寄り戦略）**\n- **狙う歪み**：VIX低下と指数急騰時に発生する、値がさ先行から出遅れ景気敏感セクター（1624.T等）への実需資金シフト。\n- **Python計算式（yfinance日足のみ）**：\n  `sec_z = (Close - Close.rolling(20).mean()) / Close.rolling(20).std()`\n  `vr = (Volume / Volume.rolling(20).median()).clip(0.3, 3.0)`\n  `vix_fall = vix['Close'].diff() < 0`\n- **エントリー**：`sec_z > 1.0` かつ `vr > 1.2` かつ `vix_fall` 成立の翌日寄り（前日比GU+1.5%超除外、SQ翌日除外）。\n- **利確／損切り**：上＝終値比+3.5%利確／下＝終値比-1.5%損切り（最長5日保持）。\n\n---\n\n**💡 仮説2：薄商い踏み上げ枯渇フェード（ショート・フェード／翌日寄り戦略）**\n- **狙う歪み**：出来高を伴わない先物主導の値がさ急騰後、買戻し一巡で生じる25MA上方乖離からの反落ギャップ埋め。\n- **Python計算式（yfinance日足のみ）**：\n  `dev_z = (Close - Close.rolling(25).mean()) / Close.rolling(25).std()`\n  `vr = (Volume / Volume.rolling(20).median()).clip(0.3, 3.0)`\n  `wick = (High - np.maximum(Open, Close)) / (High - Low + 1e-6)`\n- **エントリー**：1321.Tで `dev_z > 2.0` かつ `vr < 0.85` かつ `wick > 0.2` の翌日寄り（前日比GD-1.2%超除外、日銀・FOMC直後除外）。\n- **利確／損切り**：下＝終値比-2.5%利確／上＝終値比+1.2%損切り（最長3日保持）。"
+  },
+  {
+    "timestamp": "2026-12-24 17:14 JST",
+    "macro_version": 35,
+    "sentiment_score": 75,
+    "hypotheses": "**💡 仮説1：【DVR：米半導体デカップリング・バリュー踏み上げ】（ロング／翌日寄り戦略）**\n- **狙う歪み**：米半導体安を円安と製造業実需が吸収する際の発散初動。\n- **Python計算式（yfinance日足のみ）**：\n  `spread = df['1622.T']['Close'].pct_change(3) - df['SMH']['Close'].pct_change(3)`\n  `z = (spread - spread.rolling(20).mean()) / spread.rolling(20).std()`\n  `vr = df['1622.T']['Volume'] / df['1622.T']['Volume'].rolling(20).median()`\n- **エントリー**：`z > 1.5` かつ `vr > 1.5` で翌日寄り買い（GU+1.2%超・GD-1.5%超は除外。米CPI/FOMC翌朝は除外）。\n- **利確／損切り**：上＝終値比+2.8%利確／下＝終値比-1.2%または2日経過で損切り。\n\n---\n\n**💡 仮説2：【EHF：過熱期薄商い高値フェード】（ショート・フェード／翌日寄り戦略）**\n- **狙う歪み**：成熟レジーム特有のVIX低下に伴う、商いを伴わない上値追い（ダマシ）の自律反落。\n- **Python計算式（yfinance日足のみ）**：\n  `z_px = (df['1321.T']['Close'] - df['1321.T']['Close'].rolling(20).mean()) / df['1321.T']['Close'].rolling(20).std()`\n  `vr = df['1321.T']['Volume'] / df['1321.T']['Volume'].rolling(20).median()`\n- **エントリー**：`z_px > 2.0` かつ `vr < 0.8` かつ `df['^VIX']['Close'] < 16` で翌日寄り空売り（GU+0.8%超・GD-0.8%超は除外。日銀会合翌朝は除外）。\n- **利確／損切り**：下＝終値比-2.0%利確／上＝終値比+1.0%または3日経過で損切り。"
   }
 ]
