@@ -93,5 +93,11 @@
     "macro_version": 39,
     "sentiment_score": 15,
     "hypotheses": "**💡 仮説1：セクター相対Zスコア円安追随（VRB）（ロング／翌日寄り戦略）**\n- **狙う歪み**：超円安局面におけるTOPIX型バリュー（建設・商社ETF等）への実需循環買いと対TOPIX相対強度の初動。\n- **Python計算式（yfinance日足のみ）**：\n  `rel = np.log(Close / Close_1306)`\n  `z = (rel - rel.rolling(20).mean()) / rel.rolling(20).std()`\n  `vr = (Volume / Volume.rolling(20).median()).clip(0.3, 3.0)`\n  `fx5d = JPY.pct_change(5)`\n- **エントリー**：前日`z > 1.0`かつ`fx5d > 0.01`かつ`vr > 1.2`の翌日寄り買い（前日比GU>2.0%除外、日銀・FOMC当日除外）。\n- **利確／損切り**：前日終値比で**上＋3.0%利確／下－1.5%損切り**。\n\n**💡 仮説2：米テック逆行・薄商い反落フェード（TDF）（ショート・フェード／翌日寄り戦略）**\n- **狙う歪み**：米SOX安の中での日経/半導体銘柄の一時的な薄商い騙し反発と、上ヒゲを伴う買われ過ぎの剥落。\n- **Python計算式（yfinance日足のみ）**：\n  `diff = Close.pct_change(5) - SMH_Close.pct_change(5)`\n  `z = (diff - diff.rolling(20).mean()) / diff.rolling(20).std()`\n  `vr = (Volume / Volume.rolling(20).median()).clip(0.3, 3.0)`\n  `shade = (High - np.maximum(Open, Close)) / (High - Low + 1e-6)`\n- **エントリー**：前日`z > 1.5`かつ`shade > 0.35`かつ`vr < 0.8`の翌日寄り売り（前日比GD>2.0%除外、米半導体規制発表当日除外）。\n- **利確／損切り**：前日終値比で**下－2.8%利確／上＋1.4%損切り**。"
+  },
+  {
+    "timestamp": "2026-12-30 17:13 JST",
+    "macro_version": 42,
+    "sentiment_score": 78,
+    "hypotheses": "**💡 仮説1：為替循環デカップリング（ロング／翌日寄り戦略）**\n- **狙う歪み**：米半導体急落かつ円安下で、外為恩恵セクターへ資金が逃避する初期循環の踏み上げ。\n- **Python計算式（yfinance日足のみ）**：\n  `ret_sec = df_1622['Close'].pct_change()`\n  `z_rel = (ret_sec - ret_sec.rolling(20).mean()) / ret_sec.rolling(20).std()`\n  `vr = (df_1622['Volume'] / df_1622['Volume'].rolling(20).median()).clip(0.3, 3.0)`\n- **エントリー**：前日SMH終値比-1.0%以下かつUSDJPY>25MAかつ`z_rel > 1.5`かつ`vr > 1.5`を満たした翌日寄り（GU+1.5%超除外、日銀・FOMC翌日除外）。\n- **利確／損切り**：上+3.0%利確／下-1.5%損切り（最長5日保有）。\n\n---\n\n**💡 仮説2：過熱期薄商い上ヒゲ剥落（ショート・フェード／翌日寄り戦略）**\n- **狙う歪み**：大局過熱圏において出来高を伴わず高値を試し、上ヒゲを形成した買い手の梯子外し。\n- **Python計算式（yfinance日足のみ）**：\n  `z_dev = (df_1321['Close'] - df_1321['Close'].rolling(25).mean()) / df_1321['Close'].rolling(25).std()`\n  `vr = (df_1321['Volume'] / df_1321['Volume'].rolling(20).median()).clip(0.3, 3.0)`\n  `upper_wick = (df_1321['High'] - df_1321[['Open','Close']].max(axis=1)) / (df_1321['High'] - df_1321['Low'] + 1e-6)`\n- **エントリー**：`z_dev > 2.0`かつ`vr < 0.8`かつ`upper_wick > 0.35`を満たした翌日寄り（GD-1.2%超除外、米雇用統計・CPI翌日除外）。\n- **利確／損切り**：下-2.0%利確／上+1.0%損切り（最長3日保有）。"
   }
 ]
