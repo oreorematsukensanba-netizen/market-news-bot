@@ -99,5 +99,11 @@
     "macro_version": 42,
     "sentiment_score": 78,
     "hypotheses": "**💡 仮説1：為替循環デカップリング（ロング／翌日寄り戦略）**\n- **狙う歪み**：米半導体急落かつ円安下で、外為恩恵セクターへ資金が逃避する初期循環の踏み上げ。\n- **Python計算式（yfinance日足のみ）**：\n  `ret_sec = df_1622['Close'].pct_change()`\n  `z_rel = (ret_sec - ret_sec.rolling(20).mean()) / ret_sec.rolling(20).std()`\n  `vr = (df_1622['Volume'] / df_1622['Volume'].rolling(20).median()).clip(0.3, 3.0)`\n- **エントリー**：前日SMH終値比-1.0%以下かつUSDJPY>25MAかつ`z_rel > 1.5`かつ`vr > 1.5`を満たした翌日寄り（GU+1.5%超除外、日銀・FOMC翌日除外）。\n- **利確／損切り**：上+3.0%利確／下-1.5%損切り（最長5日保有）。\n\n---\n\n**💡 仮説2：過熱期薄商い上ヒゲ剥落（ショート・フェード／翌日寄り戦略）**\n- **狙う歪み**：大局過熱圏において出来高を伴わず高値を試し、上ヒゲを形成した買い手の梯子外し。\n- **Python計算式（yfinance日足のみ）**：\n  `z_dev = (df_1321['Close'] - df_1321['Close'].rolling(25).mean()) / df_1321['Close'].rolling(25).std()`\n  `vr = (df_1321['Volume'] / df_1321['Volume'].rolling(20).median()).clip(0.3, 3.0)`\n  `upper_wick = (df_1321['High'] - df_1321[['Open','Close']].max(axis=1)) / (df_1321['High'] - df_1321['Low'] + 1e-6)`\n- **エントリー**：`z_dev > 2.0`かつ`vr < 0.8`かつ`upper_wick > 0.35`を満たした翌日寄り（GD-1.2%超除外、米雇用統計・CPI翌日除外）。\n- **利確／損切り**：下-2.0%利確／上+1.0%損切り（最長3日保有）。"
+  },
+  {
+    "timestamp": "2026-12-31 17:15 JST",
+    "macro_version": 44,
+    "sentiment_score": 75,
+    "hypotheses": "**💡 仮説1：BRR（銀行金利連動リバーサル／ロング翌日寄り）**\n- **狙う歪み**：米金利高止まり局面で、全体ブレッドス強勢に対しTOPIX対比で出遅れた銀行セクター（1615.T）の自律反発・巻き戻しを狙う。\n- **Python計算式（yfinance日足のみ）**：\n`tnx_z = (TNX.Close - TNX.Close.rolling(20).mean()) / TNX.Close.rolling(20).std()`\n`rs = Bnk.Close / Topix.Close`\n`rs_z = (rs - rs.rolling(20).mean()) / rs.rolling(20).std()`\n`vr = (Bnk.Volume / Bnk.Volume.rolling(20).median()).clip(0.3, 3.0)`\n`sig = (tnx_z > 1.0) & (rs_z < -1.2) & (vr > 1.2)`\n- **エントリー**：前日sig成立時、翌日寄り買い。前日比GD<-1.5%やGU>+1.0%、米CPI/FOMC直後は見送り。\n- **利確／損切り**：上＝+3.0%または保有5日で利確／下＝-1.5%で損切り。\n\n---\n\n**💡 仮説2：GFD（グロース過熱薄商いフェード／ショート翌日寄り）**\n- **狙う歪み**：個人FOMO過熱相場で、出来高が伴わないまま25MA乖離が急拡大したグロース250（2516.T）の息切れ反落をフェードする。\n- **Python計算式（yfinance日足のみ）**：\n`p_z = (G250.Close - G250.Close.rolling(20).mean()) / G250.Close.rolling(20).std()`\n`vr = (G250.Volume / G250.Volume.rolling(20).median()).clip(0.3, 3.0)`\n`sig = (p_z > 1.8) & (G250.Close.pct_change(5) > 0.03) & (vr < 0.8)`\n- **エントリー**：前日sig成立時、翌日寄り売り。前日比GU>+1.5%やGD<-1.0%、日米中銀会合直後は見送り。\n- **利確／損切り**：下＝-2.5%または20日MA到達で利確／上＝+1.5%で損切り。"
   }
 ]
