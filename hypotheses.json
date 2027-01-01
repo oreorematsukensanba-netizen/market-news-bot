@@ -105,5 +105,11 @@
     "macro_version": 44,
     "sentiment_score": 75,
     "hypotheses": "**💡 仮説1：BRR（銀行金利連動リバーサル／ロング翌日寄り）**\n- **狙う歪み**：米金利高止まり局面で、全体ブレッドス強勢に対しTOPIX対比で出遅れた銀行セクター（1615.T）の自律反発・巻き戻しを狙う。\n- **Python計算式（yfinance日足のみ）**：\n`tnx_z = (TNX.Close - TNX.Close.rolling(20).mean()) / TNX.Close.rolling(20).std()`\n`rs = Bnk.Close / Topix.Close`\n`rs_z = (rs - rs.rolling(20).mean()) / rs.rolling(20).std()`\n`vr = (Bnk.Volume / Bnk.Volume.rolling(20).median()).clip(0.3, 3.0)`\n`sig = (tnx_z > 1.0) & (rs_z < -1.2) & (vr > 1.2)`\n- **エントリー**：前日sig成立時、翌日寄り買い。前日比GD<-1.5%やGU>+1.0%、米CPI/FOMC直後は見送り。\n- **利確／損切り**：上＝+3.0%または保有5日で利確／下＝-1.5%で損切り。\n\n---\n\n**💡 仮説2：GFD（グロース過熱薄商いフェード／ショート翌日寄り）**\n- **狙う歪み**：個人FOMO過熱相場で、出来高が伴わないまま25MA乖離が急拡大したグロース250（2516.T）の息切れ反落をフェードする。\n- **Python計算式（yfinance日足のみ）**：\n`p_z = (G250.Close - G250.Close.rolling(20).mean()) / G250.Close.rolling(20).std()`\n`vr = (G250.Volume / G250.Volume.rolling(20).median()).clip(0.3, 3.0)`\n`sig = (p_z > 1.8) & (G250.Close.pct_change(5) > 0.03) & (vr < 0.8)`\n- **エントリー**：前日sig成立時、翌日寄り売り。前日比GU>+1.5%やGD<-1.0%、日米中銀会合直後は見送り。\n- **利確／損切り**：下＝-2.5%または20日MA到達で利確／上＝+1.5%で損切り。"
+  },
+  {
+    "timestamp": "2027-01-01 17:16 JST",
+    "macro_version": 46,
+    "sentiment_score": 75,
+    "hypotheses": "**💡 仮説1：為替出遅れバリュー乖離度（VDM）（ロング／翌日寄り戦略）**\n- **狙う歪み**：超円安維持下で米株安過剰反応時に生じるTOPIX型バリュー銘柄の過小評価と、寄り底スクイーズ歪み。\n- **Python計算式（yfinance日足のみ）**：\n`z_fx = (JPY - JPY.rolling(20).mean()) / JPY.rolling(20).std()`\n`z_sec = (Close - Close.rolling(20).mean()) / Close.rolling(20).std()`\n`vdm = z_fx - z_sec`\n`vr = (Volume / Volume.rolling(20).median()).clip(0.3, 3.0)`\n- **エントリー**：`vdm > 1.2` かつ `vr > 1.2` で翌日寄り買い（GU>2.0%や重要イベント直後は除外）。\n- **利確／損切り**：上＝前日終値比+2.5%で利確／下＝前日終値比-1.2%で損切り。\n\n**💡 仮説2：過熱グロース・上ヒゲ剥落フェード（GHF）（ショート・フェード／翌日寄り戦略）**\n- **狙う歪み**：FOMO心理過熱時、25MA急乖離後の薄商い高値更新で生じる買い需要限界とダマシ反落剥落。\n- **Python計算式（yfinance日足のみ）**：\n`z_dev = (Close - Close.rolling(25).mean()) / Close.rolling(25).std()`\n`shadow = (High - np.maximum(Open, Close)) / (High - Low + 1e-6)`\n`vr = (Volume / Volume.rolling(20).median()).clip(0.3, 3.0)`\n- **エントリー**：`z_dev > 2.0` かつ `shadow > 0.35` かつ `vr < 0.8` で翌日寄り売り（GD<-2.0%や決算直後は除外）。\n- **利確／損切り**：下＝前日終値比-2.5%で利確／上＝前日終値比+1.2%で損切り。"
   }
 ]
